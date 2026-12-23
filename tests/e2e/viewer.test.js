@@ -200,7 +200,11 @@ test('위치 링크는 그림이 늦게 떠도 그 위치에 머문다', async (
   // once the user has scrolled, a layout change must not pull the view back
   await scrollTo(3000)
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-  await page.locator('#preview').evaluate((el) => { el.style.paddingBottom = '500px' })
+  await page.locator('#preview').evaluate((el) => {
+    const tall = document.createElement('div')
+    tall.style.height = '500px'
+    el.append(tall)
+  })
   await page.waitForTimeout(100)
   expect(await scrollTop()).toBe(3000)
   await close()

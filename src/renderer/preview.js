@@ -2,7 +2,7 @@ import { renderMarkdown } from './markdown.js'
 import { classifyLink, resolveImageSrc } from './links.js'
 import { lineToOffset, offsetToLine } from './sync.js'
 
-export function createPreview(paneEl, articleEl, { onLink }) {
+export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
   let lineCount = 0
   // Where the view was last sent: {line} or {el}. Images that load later change the layout,
   // so the view is sent there again until the user scrolls.
@@ -39,7 +39,10 @@ export function createPreview(paneEl, articleEl, { onLink }) {
     if (target && Math.abs(paneEl.scrollTop - sentTo) > 1) setTarget(null)
   }
 
-  paneEl.addEventListener('scroll', dropTargetIfScrolled)
+  paneEl.addEventListener('scroll', () => {
+    dropTargetIfScrolled()
+    if (!target) onScroll()
+  })
   new ResizeObserver(applyTarget).observe(articleEl)
 
   articleEl.addEventListener('click', (event) => {

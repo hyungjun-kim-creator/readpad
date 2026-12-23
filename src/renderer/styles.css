@@ -154,6 +154,46 @@ body > #workspace {
   }
 }
 
+/* CodeMirror's own colors follow a theme object, not color-scheme, so all visible ones are set here. */
+body > #workspace > #editor-pane > .cm-editor {
+  height: 100%;
+  outline: none;
+
+  .cm-scroller { font: 14px/1.6 var(--font-mono); }
+  .cm-content { padding: 16px 0; caret-color: var(--fg); }
+  .cm-line { padding: 0 16px 0 8px; }
+  .cm-cursor, .cm-dropCursor { border-left-color: var(--fg); }
+  .cm-selectionBackground { background: light-dark(#d1d9e0, #343b44); }
+  &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: light-dark(#b6d7ff, #1f4b80); }
+  .cm-activeLine { background: light-dark(#eaeef266, #656c7626); }
+  .cm-selectionMatch { background: light-dark(#d4f8db, #2ea04340); }
+  .cm-searchMatch { background: light-dark(#fff8c5, #bb800966); }
+  .cm-searchMatch-selected { background: light-dark(#ffc680, #9e6a03); }
+  .cm-specialChar { color: light-dark(#d1242f, #f85149); }
+
+  .cm-gutters {
+    border: 0;
+    background: var(--bg);
+    color: var(--fg-muted);
+  }
+  .cm-activeLineGutter { background: none; color: var(--fg); }
+  .cm-foldGutter { display: none !important; }   /* an arrow beside every paragraph, but none beside headings */
+  .cm-foldPlaceholder { border-color: var(--border); background: var(--bg-bar); color: var(--fg-muted); }
+
+  .cm-panels { border-color: var(--border); background: var(--bg-bar); color: var(--fg); }
+  .cm-textfield, .cm-button { font-size: 12px; }
+  .cm-textfield { border-color: var(--border); background: var(--bg); }
+  .cm-button { border-color: var(--border); background: var(--bg-hover); }
+
+  .tok-heading { color: light-dark(#0550ae, #79c0ff); font-weight: 600; }
+  .tok-strong { font-weight: 600; }
+  .tok-emphasis { font-style: italic; }
+  .tok-link, .tok-url { color: var(--accent); }
+  .tok-string, .tok-string2, .tok-labelName { color: light-dark(#0a3069, #a5d6ff); }
+  .tok-atom { color: light-dark(#8250df, #d2a8ff); }
+  .tok-meta, .tok-comment { color: var(--fg-muted); }
+}
+
 body > #workspace > #empty-state > #empty-open {
   padding: 8px 20px;
   border: 0;

@@ -135,6 +135,7 @@ test('ask 는 누른 버튼의 순번을 돌려준다', async () => {
 
 test('없어진 최근 파일은 목록에서 빠진다', async () => {
   const recent = () => JSON.parse(fs.readFileSync(path.join(s.userData, 'settings.json'), 'utf8')).recent
+  await page.locator('#tabstrip .tab').waitFor()   // opened, so the settings are written
   expect(recent()).toEqual([P])
   fs.unlinkSync(P)
   expect(await page.evaluate((p) => window.api.openPath(p), P)).toMatchObject({ error: 'not-found', path: P })

@@ -1,23 +1,26 @@
 import './styles.css'
-import { matchAccelerator } from './commands.js'
+import { isEnabled, matchAccelerator } from './commands.js'
+import { createEditor } from './editor.js'
 import { createFiles } from './files.js'
 import { createPreview } from './preview.js'
 import { createTabStrip } from './tabstrip.js'
-import { createTabStore, tabTitles } from './tabs.js'
+import { createTabStore, isDirty, tabTitles } from './tabs.js'
 
 const { api } = window
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
-const [workspaceEl, tabstripEl, previewPaneEl, previewEl, emptyOpenEl, statusbarEl] =
-  ['workspace', 'tabstrip', 'preview-pane', 'preview', 'empty-open', 'statusbar'].map((id) => document.getElementById(id))
+const [workspaceEl, tabstripEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, statusbarEl] =
+  ['workspace', 'tabstrip', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'statusbar'].map((id) => document.getElementById(id))
 
 const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
-const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink })
+const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: scrollEditor })
+const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scrollPreview })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 
 let shownTab = null
 let painted = false
+let redrawTimer = null
 let statusTimer
 
 const commands = {
@@ -25,10 +28,26 @@ const commands = {
   'file.closeTab': () => files.closeTab(store.activeId),
   'view.nextTab': store.next,
   'view.prevTab': store.prev,
+  'view.modeView': () => setMode('view'),
+  'view.modeEdit': () => setMode('edit'),
+  'view.toggleMode': () => setMode(store.active.mode === 'edit' ? 'view' : 'edit'),
+}
+
+function getContext() {
+  const tab = store.active
+  const editing = tab?.mode === 'edit'
+  return {
+    hasTab: !!tab,
+    mode: tab?.mode ?? null,
+    dirty: !!tab && isDirty(tab),
+    untitled: !!tab && tab.path === null,
+    canUndo: editing && editor.canUndo(),
+    canRedo: editing && editor.canRedo(),
+  }
 }
 
 function runCommand(id) {
-  commands[id]?.()
+  if (isEnabled(id, getContext())) commands[id]?.()
 }
 
 function showStatus(text) {
@@ -39,36 +58,96 @@ function showStatus(text) {
 
 async function followLink(link, href) {
   if (link.type === 'external') api.openExternal(link.url)
-  else if (link.type === 'anchor') preview.scrollToId(link.id)
+  else if (link.type === 'anchor') goToId(link.id)
   else if (link.type === 'markdown') {
     const opened = await files.openLinked(store.active, link, href)
-    if (opened && link.fragment) preview.scrollToId(link.fragment)
+    if (opened && link.fragment) goToId(link.fragment)
   } else showStatus(`열 수 없는 링크입니다: ${href}`)
+}
+
+function goToId(id) {
+  preview.scrollToId(id)
+  scrollEditor()
 }
 
 function refresh() {
   const tab = store.active
   tabstrip.render()
-  document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]} - mdfile` : 'mdfile'
+  document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - mdfile` : 'mdfile'
   if (tab !== shownTab) showTab(tab)
+}
+
+// The preview follows the editor line by line, so in both modes it knows the position.
+function rememberView(tab) {
+  tab.topLine = preview.getTopLine()
+  if (tab.mode === 'edit') tab.editorState = editor.getState()
 }
 
 function showTab(tab) {
   const leftTab = shownTab
-  if (leftTab) leftTab.topLine = preview.getTopLine()
+  if (leftTab) rememberView(leftTab)
   shownTab = tab
-  workspaceEl.dataset.mode = tab?.mode ?? 'empty'
-  preview.render(tab?.text ?? '', tab?.path ?? null)
+  drawPreview()
   if (!tab) {
+    workspaceEl.dataset.mode = 'empty'
     if (leftTab) emptyOpenEl.focus()   // what had the focus is gone
     return
   }
-  preview.scrollToLine(tab.topLine)
-  if (!tabstripEl.contains(document.activeElement)) previewPaneEl.focus()
+  showMode()
   if (painted) return
   painted = true
   // two frames: the document is on the screen by then
   requestAnimationFrame(() => requestAnimationFrame(() => api.painted()))
+}
+
+function showMode() {
+  const { mode, text, topLine } = shownTab
+  workspaceEl.dataset.mode = mode
+  if (mode === 'edit') {
+    editor.setState(shownTab.editorState ??= editor.newState(text))
+    editor.scrollToLine(topLine)
+  }
+  preview.scrollToLine(topLine)
+  if (tabstripEl.contains(document.activeElement)) return
+  if (mode === 'edit') editor.focus()
+  else previewPaneEl.focus()
+}
+
+function setMode(mode) {
+  if (mode === shownTab.mode) return
+  if (redrawTimer) redraw()
+  rememberView(shownTab)
+  shownTab.mode = mode
+  showMode()
+}
+
+function drawPreview() {
+  clearTimeout(redrawTimer)
+  redrawTimer = null
+  preview.render(shownTab?.text ?? '', shownTab?.path ?? null)
+}
+
+function redraw() {
+  const line = preview.getTopLine()
+  drawPreview()
+  preview.scrollToLine(line)
+}
+
+function textEdited(text) {
+  if (shownTab?.mode !== 'edit') return   // the editor is hidden and holds the text of an earlier tab
+  store.setText(shownTab.id, text)
+  clearTimeout(redrawTimer)
+  redrawTimer = setTimeout(redraw, 150)
+}
+
+function scrollEditor() {
+  if (shownTab?.mode === 'edit') editor.scrollToLine(preview.getTopLine())
+}
+
+function scrollPreview() {
+  if (shownTab?.mode !== 'edit') return
+  // The same text is taller in the preview: at the end, show its end, or what is typed there stays out of sight.
+  preview.scrollToLine(editor.isAtEnd() ? Infinity : editor.getTopLine())
 }
 
 window.addEventListener('keydown', (event) => {
@@ -77,6 +156,17 @@ window.addEventListener('keydown', (event) => {
   event.preventDefault()
   runCommand(id)
 }, true)
+
+// Dropped files are not opened. Without this the editor would insert their text.
+for (const type of ['dragover', 'drop']) {
+  window.addEventListener(type, (event) => {
+    if (!event.dataTransfer?.types.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.dataTransfer.dropEffect = 'none'
+  }, true)
+}
+
 emptyOpenEl.addEventListener('click', () => runCommand('file.open'))
 
 api.onOpenDoc((doc) => files.openDocs([doc]))
