@@ -8,7 +8,16 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <main id="workspace"></main>
+  <header id="topbar"><nav id="menubar"></nav><div id="mode-switch"></div></header>
+  <div id="tabstrip" role="tablist"></div>
+  <main id="workspace" data-mode="view">
+    <aside id="toc" aria-label="목차"></aside>
+    <section id="editor-pane"></section>
+    <section id="preview-pane" tabindex="0"><article id="preview" class="markdown-body"></article></section>
+    <div id="empty-state"><p>Markdown 파일을 열어 주세요.</p><button id="empty-open">파일 열기</button></div>
+  </main>
+  <div id="findbar" hidden></div>
+  <div id="statusbar" role="status"></div>
   <script src="app.js"></script>
 </body>
 </html>
