@@ -130,7 +130,16 @@ test('ask 는 누른 버튼의 순번을 돌려준다', async () => {
   await patchDialogs(app, { ask: ['취소'] })
   const o = { message: '저장할까요?', detail: '자세히', buttons: ['저장', '취소'], cancelId: 1 }
   expect(await page.evaluate((o) => window.api.ask(o), o)).toBe(1)
-  expect((await dialogCalls(app))[0].options).toMatchObject(o)
+  expect((await dialogCalls(app))[0].options).toMatchObject({ ...o, defaultId: 0 })
+})
+
+test('ask 는 기본 버튼을 넘기고, 없는 버튼이면 묻지 않고 거절한다', async () => {
+  await patchDialogs(app, { ask: Array(5).fill('취소') })
+  const ask = (defaultId) => page.evaluate((o) => window.api.ask(o).catch(() => 'rejected'),
+    { message: '덮어쓸까요?', buttons: ['덮어쓰기', '취소'], cancelId: 1, defaultId })
+  expect(await ask(1)).toBe(1)
+  for (const bad of [2, -1, null, {}]) expect(await ask(bad)).toBe('rejected')
+  expect((await dialogCalls(app)).map((c) => c.options.defaultId)).toEqual([1])
 })
 
 test('없어진 최근 파일은 목록에서 빠진다', async () => {

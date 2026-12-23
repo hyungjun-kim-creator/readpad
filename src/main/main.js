@@ -112,13 +112,14 @@ function openFromArgs(paths) {
 }
 
 // canWait: over a minimized window nothing is asked and the answer is null; 'window-restored' tells when to try again
-async function ask({ message, detail, buttons, cancelId, canWait } = {}) {
+// defaultId: the button that Enter and Space press. A question can come up while the user types, so it must not lose anything.
+async function ask({ message, detail, buttons, cancelId, defaultId = 0, canWait } = {}) {
   const valid = isString(message) && (detail === undefined || isString(detail))
-    && Array.isArray(buttons) && buttons.every(isString) && isString(buttons[cancelId])
+    && Array.isArray(buttons) && buttons.every(isString) && isString(buttons[cancelId]) && isString(buttons[defaultId])
   if (!valid) throw new TypeError('ask: bad arguments')
   if (canWait === true && win.isMinimized()) return null
   if (win.isMinimized()) win.restore()   // closed from the taskbar: the question must be seen
-  const { response } = await dialog.showMessageBox(win, { message, detail, buttons, cancelId, noLink: true })
+  const { response } = await dialog.showMessageBox(win, { message, detail, buttons, cancelId, defaultId, noLink: true })
   return response
 }
 

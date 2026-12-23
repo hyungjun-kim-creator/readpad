@@ -160,7 +160,7 @@ test('내 변경이 있으면 묻는다: 다시 불러오기', async () => {
   expect(await preview()).toBe('밖\n')
   expect(await diskMark('a.md')).not.toBe('conflict')
   await expectAsked([changed('a.md')])
-  expect((await dialogCalls(app))[0].options).toMatchObject({ buttons: [RELOAD, KEEP], cancelId: 1 })
+  expect((await dialogCalls(app))[0].options).toMatchObject({ buttons: [RELOAD, KEEP], cancelId: 1, defaultId: 1 })
   await close()
 })
 
@@ -177,7 +177,7 @@ test('내 변경이 있으면 묻는다: 내 편집 유지 후 저장은 한 번
   await expect.poll(titles).toEqual(['a.md'])
   expect(disk('a.md')).toBe('가X')
   await expectAsked([changed('a.md'), OVERWRITE])
-  expect((await dialogCalls(app))[1].options).toMatchObject({ buttons: ['덮어쓰기', '취소'], cancelId: 1 })
+  expect((await dialogCalls(app))[1].options).toMatchObject({ buttons: ['덮어쓰기', '취소'], cancelId: 1, defaultId: 1 })
   // agreed once, saved once: the next save is an ordinary one
   await edit('Y')
   await press('Control+s')

@@ -51,7 +51,7 @@ export function createFiles({ store, ask, status }) {
   async function keepsEdits(tab, canWait) {
     const answer = await ask({
       message: `"${titleOf(tab)}"이(가) 다른 프로그램에서 변경되었습니다.`,
-      buttons: ['디스크의 내용으로 다시 불러오기', '내 편집 유지'], cancelId: 1, canWait,
+      buttons: ['디스크의 내용으로 다시 불러오기', '내 편집 유지'], cancelId: 1, defaultId: 1, canWait,
     })
     if (answer === null) return null
     store.resolveConflict(tab.id, answer === 0 ? 'reload' : 'keep')
@@ -69,7 +69,7 @@ export function createFiles({ store, ask, status }) {
   async function mayOverwrite(tab) {
     if (tab.disk === 'conflict' && !await keepsEdits(tab)) return false
     if (tab.disk === 'kept' && await ask({
-      message: '디스크의 파일이 바뀌었습니다. 덮어쓸까요?', buttons: ['덮어쓰기', '취소'], cancelId: 1,
+      message: '디스크의 파일이 바뀌었습니다. 덮어쓸까요?', buttons: ['덮어쓰기', '취소'], cancelId: 1, defaultId: 1,
     }) !== 0) return false
     return tab.disk !== 'conflict' || mayOverwrite(tab)   // changed again during a question
   }
