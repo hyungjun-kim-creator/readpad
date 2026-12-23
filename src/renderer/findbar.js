@@ -1,22 +1,63 @@
 const SPECIAL = /[.*+?^${}()|[\]\\]/g
+// A match does not reach over the edge of these. All other elements are part of the text around them.
+const BLOCKS = new Set(('ADDRESS ARTICLE ASIDE BLOCKQUOTE CAPTION CENTER DD DETAILS DIALOG DIR DIV DL DT FIELDSET FIGCAPTION FIGURE FOOTER ' +
+  'H1 H2 H3 H4 H5 H6 HEADER HGROUP HR LEGEND LI MAIN MENU NAV OL P PRE SECTION SUMMARY TABLE TBODY TD TFOOT TH THEAD TR UL').split(' '))
 
-// shortcut: 글자 노드 단위로만 찾음, 경계를 넘는 검색이 필요해지면 노드를 이어 붙여 찾도록 바꿀 것
 export function findMatches(root, query) {
   const ranges = []
   if (!query) return ranges
-  const pattern = new RegExp(query.replace(SPECIAL, '\\$&'), 'giu')
-  const walker = root.ownerDocument.createTreeWalker(root, 4)   // text nodes
-  for (let node; (node = walker.nextNode());) {
-    if (node.parentElement.closest('[hidden]')) continue
-    // outside code a line break of the source shows as a space
-    const text = node.parentElement.closest('pre') ? node.data : node.data.replaceAll('\n', ' ')
-    for (const { index, 0: found } of text.matchAll(pattern)) {
-      const range = root.ownerDocument.createRange()
-      range.setStart(node, index)
-      range.setEnd(node, index + found.length)
-      ranges.push(range)
+  const literal = query.replace(SPECIAL, '\\$&')
+  const inCode = new RegExp(literal, 'giu')
+  // outside code any number of spaces and line breaks shows as one space
+  const inText = new RegExp(literal.replace(/\s+/g, '\\s+'), 'giu')
+
+  // a run: text nodes of one block that follow each other
+  let block = null
+  let pieces = []   // {node, at: where it starts in text}
+  let text = ''
+
+  function searchRun() {
+    let i = 0
+    // positions only go up. One in a <br>, which has no text node, becomes the end of the text before it.
+    const pieceAt = (position) => {
+      while (pieces[i + 1]?.at <= position) i++
+      return pieces[i]
     }
+    const offsetIn = ({ node, at }, position) => Math.min(position - at, node.length)
+    if (text) {
+      for (const { index, 0: found } of text.matchAll(block.closest('pre') ? inCode : inText)) {
+        const range = root.ownerDocument.createRange()
+        const end = index + found.length
+        const first = pieceAt(index)
+        range.setStart(first.node, offsetIn(first, index))
+        const last = pieceAt(end - 1)
+        range.setEnd(last.node, offsetIn(last, end))
+        ranges.push(range)
+      }
+    }
+    pieces = []
+    text = ''
   }
+
+  const walker = root.ownerDocument.createTreeWalker(root, 5)   // elements and text nodes
+  for (let node; (node = walker.nextNode());) {
+    if (node.nodeType === 1) {
+      if (BLOCKS.has(node.tagName)) searchRun()
+      else if (node.tagName === 'BR' && text) text += '\n'
+      continue
+    }
+    const parent = node.parentElement
+    if (parent.closest('[hidden]')) continue
+    let own = parent
+    while (own !== root && !BLOCKS.has(own.tagName)) own = own.parentElement
+    if (own !== block) {
+      searchRun()
+      block = own
+    }
+    pieces.push({ node, at: text.length })
+    text += node.data
+  }
+  searchRun()
   return ranges
 }
 

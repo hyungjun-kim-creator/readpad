@@ -272,6 +272,26 @@ test('찾기는 접힌 곳을 펼치고 넓은 코드의 가로 위치도 맞춘
   await close()
 })
 
+test('굵은 글씨와 색칠한 코드에 걸친 글도 찾아 강조하고 보여 준다', async () => {
+  const doc = `**설치**를 합니다.\n\n\`npm\` 명령  \n다음 줄\n\n${long}\n<details><summary>접음</summary>\n\n숨은 **바**늘\n\n</details>\n\n\`\`\`js\nconst x = "a"\n\`\`\`\n`
+  const { page, input, count, highlighted, close } = await start({ 'a.md': doc })
+  await page.keyboard.press('Control+f')
+  for (const [query, text] of [['설치를', '설치를'], ['npm 명령', 'npm 명령'], ['명령 다음', '명령\n다음'], ['const x', 'const x'], ['바늘', '바늘']]) {
+    await input.fill(query)
+    expect(await count(), query).toBe('1/1')
+    expect(await highlighted(), query).toEqual([text])
+    expect(await page.evaluate(() => {
+      const [range] = CSS.highlights.get('find-current')
+      const r = range.getBoundingClientRect()
+      const pane = document.getElementById('preview-pane').getBoundingClientRect()
+      return r.height > 0 && r.top >= pane.top && r.bottom <= pane.bottom
+    }), query).toBe(true)
+  }
+  await input.fill('합니다. npm')   // two paragraphs
+  expect(await count()).toBe('0/0')
+  await close()
+})
+
 test('찾기 창이 열린 채 탭을 바꾸면 다시 찾고, 뷰어를 벗어나면 닫힌다', async () => {
   const { page, tab, findbar, count, highlighted, toggle, close } =
     await start({ 'b.md': '바늘\n', 'a.md': '바늘 바늘\n' })
