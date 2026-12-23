@@ -16,6 +16,7 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
 
   // shortcut: sync read so it cannot race update/unwatch, but a slow network share stalls the window; go async if that bites
   function check(file, retries) {
+    attach(file.dir)   // a lost watcher comes back once its folder can be watched again
     let bytes = null   // null: not on disk
     try {
       bytes = fs.readFileSync(file.path)
@@ -53,7 +54,7 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
       watcher.on('error', () => lose(dir))
       folders.set(dir, watcher)
     } catch {
-      lose(dir)
+      // no lose() here: it schedules check(), which calls attach() again, forever
     }
   }
 
@@ -64,6 +65,7 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
       const file = { path: p, dir: path.dirname(key), name: path.basename(key), known: bytes }
       files.set(key, file)
       attach(file.dir)
+      if (!folders.has(file.dir)) schedule(file)   // the folder may already be gone
     },
     update(p, bytes) {
       const file = files.get(keyOf(p))
@@ -73,7 +75,26 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
     },
     // a renamed or moved parent folder raises no event, so the app asks again when its window gets focus
     recheck() {
+      // a watcher follows its folder when that is renamed, so start over at the known paths
+      for (const dir of new Set([...files.values()].map((f) => f.dir))) {
+        drop(dir)
+        attach(dir)
+      }
       files.forEach((f) => schedule(f))
+    },
+    // false: the file on disk is not what the app knows, so saving would overwrite someone else's change
+    matchesDisk(p) {
+      const file = files.get(keyOf(p))
+      if (!file) return true
+      let bytes
+      try {
+        bytes = fs.readFileSync(file.path)
+      } catch {
+        return true
+      }
+      if (file.known?.equals(bytes)) return true
+      schedule(file)
+      return false
     },
     unwatch(p) {
       const key = keyOf(p)

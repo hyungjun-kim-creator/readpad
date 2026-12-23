@@ -141,3 +141,79 @@ test('바뀐 것이 없으면 recheck는 알리지 않는다', async () => {
   expect(read).toHaveBeenCalledWith(p)
   expect(events).toEqual([])
 })
+
+function watchInSub() {
+  const sub = path.join(dir, 'sub'); fs.mkdirSync(sub)
+  const q = path.join(sub, 'b.md'); fs.writeFileSync(q, 'old')
+  w.watch(q, Buffer.from('old'))
+  return { sub, q }
+}
+const lastText = () => events.at(-1)?.bytes?.toString()
+
+test('폴더가 지워졌다 곧바로 다시 생겨도 이후의 변경을 알린다', async () => {
+  const { sub, q } = watchInSub()
+  fs.rmSync(sub, { recursive: true }); fs.mkdirSync(sub); fs.writeFileSync(q, 'old')
+  await sleep(300); expect(events).toEqual([])
+  fs.writeFileSync(q, 'later')
+  await expect.poll(lastText).toBe('later')
+})
+test('삭제를 알린 뒤 폴더가 다시 생기고 recheck하면 다시 감시한다', async () => {
+  const { sub, q } = watchInSub()
+  fs.rmSync(sub, { recursive: true })
+  await expect.poll(() => events).toEqual([{ path: q, type: 'deleted' }])
+  fs.mkdirSync(sub); fs.writeFileSync(q, 'back')
+  w.recheck()
+  await expect.poll(lastText).toBe('back')
+  fs.writeFileSync(q, 'later')
+  await expect.poll(lastText).toBe('later')
+})
+test('이름이 바뀐 폴더 자리에 새 폴더가 생기면 recheck 뒤에는 바로 알린다', async () => {
+  const { sub, q } = watchInSub()
+  fs.renameSync(sub, sub + '2'); fs.mkdirSync(sub); fs.writeFileSync(q, 'old')
+  w.recheck()
+  await sleep(300); expect(events).toEqual([])
+  fs.writeFileSync(q, 'later')
+  await expect.poll(lastText).toBe('later')
+})
+test('폴더가 그대로인데 감시기 error가 나면 다시 감시한다', async () => {
+  const watch = vi.spyOn(fs, 'watch')
+  w.watch(p, Buffer.from('old'))
+  watch.mock.results[0].value.emit('error', new Error('boom'))
+  await sleep(300)
+  fs.writeFileSync(p, 'later')
+  await expect.poll(lastText).toBe('later')
+})
+test('폴더는 있는데 감시할 수 없어도 끝없이 다시 시도하지 않는다', async () => {
+  const watch = vi.spyOn(fs, 'watch').mockImplementation(busy)
+  w.watch(p, Buffer.from('old'))
+  await sleep(300)
+  const tries = watch.mock.calls.length
+  await sleep(300)
+  expect(watch.mock.calls.length).toBe(tries)
+  expect(events).toEqual([])
+})
+
+// a drive without change events
+const silence = () => vi.spyOn(fs, 'watch').mockReturnValue({ on() {}, close() {} })
+
+test('matchesDisk: 내용이 같으면 true', () => {
+  silence(); w.watch(p, Buffer.from('old'))
+  expect(w.matchesDisk(p)).toBe(true)
+})
+test('matchesDisk: 다르면 false이고 changed를 한 번 알린다', async () => {
+  silence(); w.watch(p, Buffer.from('old'))
+  fs.writeFileSync(p, 'theirs')
+  expect(w.matchesDisk(path.join(dir, 'A.MD'))).toBe(false)
+  await expect.poll(lastText).toBe('theirs')
+  expect(w.matchesDisk(p)).toBe(true)
+  await sleep(200); expect(events).toHaveLength(1)
+})
+test('matchesDisk: 파일이 없으면 true', async () => {
+  silence(); w.watch(p, Buffer.from('old'))
+  fs.unlinkSync(p)
+  expect(w.matchesDisk(p)).toBe(true)
+  await sleep(200); expect(events).toEqual([])
+})
+test('matchesDisk: 감시하지 않는 경로는 true', () => {
+  expect(w.matchesDisk(p)).toBe(true)
+})
