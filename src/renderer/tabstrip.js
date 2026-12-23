@@ -11,9 +11,10 @@ export function createTabStrip(el, { store, onActivate, onClose }) {
     if (event.target.closest('.tab-close')) onClose(id)
     else onActivate(id)
   })
-  el.addEventListener('keydown', ({ key }) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[key]
+  el.addEventListener('keydown', (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
     if (!step) return
+    event.preventDefault()   // the strip would scroll as well
     const i = store.tabs.findIndex((t) => t.id === store.activeId)
     onActivate(store.tabs[(i + step + store.tabs.length) % store.tabs.length].id)
   })

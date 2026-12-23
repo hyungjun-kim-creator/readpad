@@ -54,11 +54,15 @@ function refresh() {
 }
 
 function showTab(tab) {
-  if (shownTab) shownTab.topLine = preview.getTopLine()
+  const leftTab = shownTab
+  if (leftTab) leftTab.topLine = preview.getTopLine()
   shownTab = tab
   workspaceEl.dataset.mode = tab?.mode ?? 'empty'
   preview.render(tab?.text ?? '', tab?.path ?? null)
-  if (!tab) return
+  if (!tab) {
+    if (leftTab) emptyOpenEl.focus()   // what had the focus is gone
+    return
+  }
   preview.scrollToLine(tab.topLine)
   if (!tabstripEl.contains(document.activeElement)) previewPaneEl.focus()
   if (painted) return

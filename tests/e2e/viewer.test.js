@@ -158,6 +158,80 @@ test('문서 안 위치 링크', async () => {
   await close()
 })
 
+// 12 sections, each with a tall image that arrives late
+const sections = Array.from({ length: 12 }, (_, i) => `## s${i}\n\n![그림 ${i}](tall.svg?${i})\n\n문단 ${i}\n`).join('\n')
+const pics = {
+  'pics.md': sections,
+  'tall.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="900"><rect width="800" height="900" fill="teal"/></svg>',
+  'to.md': '[열 번째](pics.md#s10)\n',
+}
+async function startWithSlowImages(open) {
+  const v = await start(open, pics)
+  // without the memory cache every drawing loads the images again, as after some time in another tab
+  const cdp = await v.page.context().newCDPSession(v.page)
+  await cdp.send('Network.enable')
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true })
+  await v.app.evaluate(({ session }) => {
+    session.defaultSession.webRequest.onBeforeRequest(({ url }, callback) => {
+      setTimeout(() => callback({}), url.includes('tall.svg') ? 300 : 0)
+    })
+  })
+  return {
+    ...v,
+    imagesLoaded: () => v.page.waitForFunction(() => {
+      const imgs = [...document.querySelectorAll('#preview img')]
+      return imgs.length === 12 && imgs.every((img) => img.naturalHeight > 0)
+    }),
+    topOf: (selector) => v.page.locator(selector).evaluate((el) => new Promise((resolve) => {
+      // two frames: a late correction has been applied by then
+      requestAnimationFrame(() => requestAnimationFrame(() =>
+        resolve(el.getBoundingClientRect().top - document.getElementById('preview-pane').getBoundingClientRect().top)))
+    })),
+  }
+}
+
+test('위치 링크는 그림이 늦게 떠도 그 위치에 머문다', async () => {
+  const { page, link, active, imagesLoaded, topOf, scrollTop, scrollTo, close } = await startWithSlowImages(['to.md'])
+  await link('열 번째').click()
+  await expect.poll(() => active.textContent()).toBe('pics.md')
+  await imagesLoaded()
+  expect(Math.abs(await topOf('#preview h2#s10'))).toBeLessThanOrEqual(2)
+
+  // once the user has scrolled, a layout change must not pull the view back
+  await scrollTo(3000)
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await page.locator('#preview').evaluate((el) => { el.style.paddingBottom = '500px' })
+  await page.waitForTimeout(100)
+  expect(await scrollTop()).toBe(3000)
+  await close()
+})
+
+test('그림을 다시 불러와야 해도 탭의 보던 위치가 돌아온다', async () => {
+  const { page, tab, imagesLoaded, topOf, scrollTo, close } = await startWithSlowImages(['empty.md', 'pics.md'])
+  await imagesLoaded()
+  await scrollTo(9500)
+  const before = await topOf('#preview h2#s10')
+  await tab('empty.md').click()
+  await tab('pics.md').click()
+  expect(await page.locator('#preview img').last().evaluate((img) => img.naturalHeight)).toBe(0)
+  // leaving again before the images are there must not save a wrong position
+  await tab('empty.md').click()
+  await tab('pics.md').click()
+  await imagesLoaded()
+  expect(Math.abs(await topOf('#preview h2#s10') - before)).toBeLessThanOrEqual(40)
+  await close()
+})
+
+test('문서에 적힌 data-line 은 위치 계산을 흔들지 않는다', async () => {
+  const fake = ['99999', 'x', '1.5', '-3'].map((v) => `<p data-line="${v}">가짜</p>\n\n`).join('')
+  const { tab, scrollTo, scrollTop, close } = await start(['empty.md', 'fake.md'], { 'fake.md': fake + basic })
+  await scrollTo(1500)
+  await tab('empty.md').click()
+  await tab('fake.md').click()
+  expect(Math.abs(await scrollTop() - 1500)).toBeLessThanOrEqual(40)
+  await close()
+})
+
 test('없는 파일 링크는 알린다', async () => {
   const { path, tabs, link, status, close } = await start(['basic.md'])
   await link('없는').click()
@@ -250,6 +324,15 @@ test('탭 줄 키보드 조작', async () => {
   await close()
 })
 
+test('탭 줄에서 마지막 탭을 닫으면 초점이 파일 열기 버튼으로 간다', async () => {
+  const { page, active, mode, close } = await start(['basic.md'])
+  await active.focus()
+  await page.keyboard.press('Control+w')
+  await expect.poll(mode).toBe('empty')
+  expect(await page.evaluate(() => document.activeElement.id)).toBe('empty-open')
+  await close()
+})
+
 test('탭이 많아도 활성 탭은 보인다', async () => {
   const many = Array.from({ length: 25 }, (_, i) => `문서 번호 ${i}.md`)
   const { page, active, close } = await start(many, Object.fromEntries(many.map((n) => [n, `# ${n}\n`])))
@@ -262,6 +345,13 @@ test('탭이 많아도 활성 탭은 보인다', async () => {
   await page.keyboard.press('Control+Tab')
   expect(await active.textContent()).toBe('문서 번호 0.md')
   expect(await inside()).toBe(true)
+  await active.focus()
+  for (const [key, i] of [['ArrowLeft', 24], ['ArrowRight', 0], ['ArrowRight', 1]]) {
+    await page.keyboard.press(key)
+    await page.waitForTimeout(200)   // a native scroll of the strip would be animated
+    expect(await active.textContent()).toBe(`문서 번호 ${i}.md`)
+    expect(await inside()).toBe(true)
+  }
   await close()
 })
 
@@ -304,5 +394,15 @@ test('열지 못한 파일은 모두 알리고 나머지는 연다', async () =>
   await page.keyboard.press('Control+o')
   await expect.poll(() => tabs.count()).toBe(1)
   expect(await status()).toBe(`파일을 찾을 수 없습니다: ${path('none.md')}\n파일을 읽지 못했습니다: ${path('폴더.md')}`)
+  await close()
+})
+
+test('허용되지 않은 파일은 열 수 없다고 알린다', async () => {
+  const { app, tabs, status, close } = await start([])
+  await app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('open-doc', { error: 'not-allowed', path: 'C:\\x.md' })
+  })
+  await expect.poll(status).toBe('파일을 열 수 없습니다: C:\\x.md')
+  expect(await tabs.count()).toBe(0)
   await close()
 })

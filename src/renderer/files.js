@@ -2,6 +2,7 @@ const { api } = window
 
 const OPEN_ERRORS = {
   'not-found': '파일을 찾을 수 없습니다',
+  'not-allowed': '파일을 열 수 없습니다',
   'read-failed': '파일을 읽지 못했습니다',
 }
 

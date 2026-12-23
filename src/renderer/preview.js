@@ -4,19 +4,46 @@ import { lineToOffset, offsetToLine } from './sync.js'
 
 export function createPreview(paneEl, articleEl, { onLink }) {
   let lineCount = 0
+  // Where the view was last sent: {line} or {el}. Images that load later change the layout,
+  // so the view is sent there again until the user scrolls.
+  let target = null
+  let sentTo = 0
 
   const offsetOf = (el) => el.getBoundingClientRect().top - paneEl.getBoundingClientRect().top + paneEl.scrollTop
 
   function anchors() {
-    const blocks = [...articleEl.querySelectorAll('[data-line]')].filter((el) => el.checkVisibility())   // not inside a closed <details>
-    return [
-      { line: 0, top: 0 },
-      ...blocks.map((el) => ({ line: Number(el.dataset.line), top: offsetOf(el) })),
-      { line: lineCount, top: paneEl.scrollHeight },
-    ]
+    const points = [{ line: 0, top: 0 }]
+    for (const el of articleEl.querySelectorAll('[data-line]')) {
+      const line = Number(el.dataset.line)
+      // the document's own HTML may contain data-line too
+      if (!Number.isInteger(line) || line < points.at(-1).line || line >= lineCount) continue
+      if (el.checkVisibility()) points.push({ line, top: offsetOf(el) })   // not inside a closed <details>
+    }
+    return [...points, { line: lineCount, top: paneEl.scrollHeight }]
   }
 
+  function setTarget(next) {
+    target = next
+    // the browser's own correction would hold on to whatever is at the top now
+    paneEl.style.overflowAnchor = target ? 'none' : ''
+    applyTarget()
+  }
+
+  function applyTarget() {
+    if (!target) return
+    paneEl.scrollTop = target.el ? offsetOf(target.el) : lineToOffset(anchors(), target.line)
+    sentTo = paneEl.scrollTop
+  }
+
+  function dropTargetIfScrolled() {
+    if (target && Math.abs(paneEl.scrollTop - sentTo) > 1) setTarget(null)
+  }
+
+  paneEl.addEventListener('scroll', dropTargetIfScrolled)
+  new ResizeObserver(applyTarget).observe(articleEl)
+
   articleEl.addEventListener('click', (event) => {
+    setTarget(null)   // opening a <details> must not move the view
     const href = event.target.closest('[href]')?.getAttribute('href').trim()
     if (href === undefined) return
     event.preventDefault()
@@ -35,18 +62,23 @@ export function createPreview(paneEl, articleEl, { onLink }) {
         if (src) el.setAttribute('src', src)
         else el.removeAttribute('src')
       }
+      setTarget(null)
       articleEl.replaceChildren(template.content)
       lineCount = text.split('\n').length
       return headings
     },
 
-    getTopLine: () => offsetToLine(anchors(), paneEl.scrollTop),
-    scrollToLine(line) { paneEl.scrollTop = lineToOffset(anchors(), line) },
+    getTopLine() {
+      dropTargetIfScrolled()   // the scroll event may still be on its way
+      return target?.line ?? offsetToLine(anchors(), target ? offsetOf(target.el) : paneEl.scrollTop)
+    },
+
+    scrollToLine(line) { setTarget({ line }) },
 
     scrollToId(id) {
       const name = `"${CSS.escape(id)}"`
       const el = articleEl.querySelector(`[id=${name}], a[name=${name}]`)
-      if (el) paneEl.scrollTop = offsetOf(el)
+      if (el) setTarget({ el })
     },
   }
 }
