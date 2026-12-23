@@ -75,7 +75,7 @@ test('드라이브 경로와 file: 주소는 남긴다', () => {
 })
 test('javascript:, vbscript:, 이미지가 아닌 data: 는 막는다', () => {
   for (const url of ['javascript:alert(1)', 'JavaScript:alert(1)', 'vbscript:x', 'data:text/html,x']) {
-    for (const s of [`[k](${url})`, `![k](${url})`, `<a href="${url}">k</a>`, `<a href=" ${url}">k</a>`]) {
+    for (const s of [`[k](${url})`, `![k](${url})`, `<a href="${url}">k</a>`, `<a href=" ${url}">k</a>`, `<img src="${url}">`]) {
       expect(dom(s).querySelector('[href], [src]'), s).toBe(null)
     }
   }
@@ -89,4 +89,35 @@ test('img src 말고 다른 길로 파일을 불러오는 것은 제거한다', 
   const d = dom('<img src="a.png" srcset="//srv/a.png 1x">\n\n<video poster="//srv/p.png"></video>\n\n' +
     '<table background="//srv/b.png"><tr><td>x</td></tr></table>\n\n<svg><image href="//srv/c.png"/></svg>')
   expect(d.querySelector('[srcset], [poster], [background], svg, image')).toBe(null)
+})
+test.each(['title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'script', 'plaintext', 'template', 'select', 'svg', 'math'])(
+  '닫지 않은 <%s> 언급 뒤의 내용이 사라지지 않는다', (tag) => {
+    for (const mention of [`<${tag}>`, `<${tag.toUpperCase()} a="1">`]) {
+      const src = `Use the ${mention} tag here.\n\n# Next\n\nbody text`
+      const d = dom(src)
+      expect(d.querySelector(tag)).toBe(null)
+      expect(d.querySelector('p').textContent).toBe(`Use the ${mention} tag here.`)
+      expect(renderMarkdown(src).headings.map((h) => h.id)).toEqual(['next'])
+      expect(d.querySelector('h1#next + p').textContent).toBe('body text')
+    }
+  })
+test('제목 안의 태그 언급은 글자로 남는다', () => {
+  const src = '# About <title>\n\nbody text'
+  expect(renderMarkdown(src).headings).toEqual([{ level: 1, text: 'About <title>', id: 'about-title', line: 0 }])
+  expect(dom(src).querySelector('h1#about-title').textContent).toBe('About <title>')
+  expect(dom(src).querySelector('p').textContent).toBe('body text')
+})
+test('줄 처음의 태그 언급 뒤도 글자로 보인다', () => {
+  for (const tag of ['script', 'style', 'textarea', 'title', 'iframe']) {
+    const d = dom(`<${tag}> is a tag.\n\n# Next\n\nbody text`)
+    expect(d.querySelector(tag)).toBe(null)
+    for (const part of [`<${tag}> is a tag.`, 'Next', 'body text']) expect(d.textContent).toContain(part)
+  }
+})
+test('닫힌 svg 는 내용까지 버린다', () => {
+  for (const svg of ['a <svg><text>hid</text></svg> b', '<svg>\n<text>hid</text>\n\n<text>hid</text>\n</svg>', 'a <svg /> b']) {
+    const d = dom(`Use <svg> here.\n\n${svg}\n\nafter`)
+    expect(d.querySelector('svg')).toBe(null); expect(d.textContent).not.toContain('hid')
+    expect(d.textContent).toContain('Use <svg> here.'); expect(d.textContent).toContain('after')
+  }
 })

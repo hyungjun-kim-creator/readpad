@@ -18,6 +18,40 @@ md.validateLink = (url) => {
 // DOMPurify's default URI pattern plus file: and drive letters (C:\, C:/, C:%5C).
 const URI = /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|file):|[a-z]:(?:[\\/]|%5c)|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i
 
+// A tag merely mentioned in prose would make the HTML parser swallow or hide the rest of the document,
+// so these show as text (GFM "tagfilter"). svg and math are filtered only when left unclosed.
+const TAG = /<(\/?)(title|textarea|style|xmp|iframe|noembed|noframes|noscript|script|plaintext|template|select|svg|math)(?=[\s/>]|$)(?=([^<>]*))/gi
+
+function filterTags(tokens) {
+  const html = tokens.flatMap((t) => t.children ?? [t]).filter((t) => t.type === 'html_inline' || t.type === 'html_block')
+  const unclosed = { svg: [], math: [] }
+  const escaped = new Set()
+  let n = 0
+  for (const { content } of html) {
+    for (const [, slash, name, rest] of content.matchAll(TAG)) {
+      const open = unclosed[name.toLowerCase()]
+      if (!open) escaped.add(n)
+      else if (slash) open.pop()
+      else if (!rest.endsWith('/')) open.push(n)
+      n++
+    }
+  }
+  for (const i of [...unclosed.svg, ...unclosed.math]) escaped.add(i)
+
+  n = 0
+  for (const token of html) {
+    token.content = token.content.replace(TAG, (tag, slash, name, rest, offset) => {
+      if (!escaped.has(n++)) return tag
+      // an inline token is one tag: as text it is escaped on output and also counts in heading text
+      if (token.type === 'html_inline' && offset === 0) {
+        token.type = 'text'
+        return tag
+      }
+      return `&lt;${tag.slice(1)}`
+    })
+  }
+}
+
 let headingIds = new Set()
 
 DOMPurify.addHook('uponSanitizeElement', (node, { tagName }) => {
@@ -26,6 +60,8 @@ DOMPurify.addHook('uponSanitizeElement', (node, { tagName }) => {
 // DOMPurify drops ids such as "title" or "links" that shadow document properties; headings cannot clobber them.
 DOMPurify.addHook('uponSanitizeAttribute', (node, data) => {
   if (data.attrName === 'id' && /^H[1-6]$/.test(node.nodeName) && headingIds.has(data.attrValue)) data.forceKeepAttr = true
+  // DOMPurify lets any data: through on img.
+  if ((data.attrName === 'src' || data.attrName === 'href') && /^data:(?!image\/)/i.test(data.attrValue)) data.keepAttr = false
 })
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.nodeName === 'INPUT') node.setAttribute('disabled', '')
@@ -46,7 +82,9 @@ export function renderMarkdown(src) {
   const env = {}
   const tokens = md.parse(src.split('\n').slice(bodyStartLine).join('\n'), env)
   const headings = []
+  const nextSuffix = new Map()
   headingIds = new Set()
+  filterTags(tokens)
 
   tokens.forEach((token, i) => {
     const line = token.map && token.map[0] + bodyStartLine
@@ -58,8 +96,10 @@ export function renderMarkdown(src) {
     const inline = tokens[i + 1].children.filter((t) => t.type !== 'html_inline')
     const text = md.renderer.renderInlineAsText(inline, md.options, env).trim()
     const base = slug(text)
-    let id = base
-    for (let n = 1; headingIds.has(id); n++) id = `${base}-${n}`
+    let n = nextSuffix.get(base) ?? 0
+    let id = n ? `${base}-${n}` : base
+    while (headingIds.has(id)) id = `${base}-${++n}`
+    nextSuffix.set(base, n)
     headingIds.add(id)
     token.attrSet('id', id)
     headings.push({ level: Number(token.tag.slice(1)), text, id, line })
