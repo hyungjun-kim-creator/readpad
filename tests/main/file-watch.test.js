@@ -122,3 +122,22 @@ test('폴더가 없는 파일을 감시해도 던지지 않고 삭제로 알린�
   w.watch(q, Buffer.from('old'))
   await expect.poll(() => events).toEqual([{ path: q, type: 'deleted' }])
 })
+test('폴더 이름이 바뀌면 recheck 전까지 조용하고, recheck 뒤 삭제를 한 번 알린다', async () => {
+  const sub = path.join(dir, 'sub'); fs.mkdirSync(sub)
+  const q = path.join(sub, 'b.md'); fs.writeFileSync(q, 'old')
+  w.watch(q, Buffer.from('old'))
+  fs.renameSync(sub, sub + '2')
+  await sleep(300); expect(events).toEqual([])   // Windows raises no event here
+  w.recheck()
+  await expect.poll(() => events).toEqual([{ path: q, type: 'deleted' }])
+  w.recheck()
+  await sleep(300); expect(events).toHaveLength(1)
+})
+test('바뀐 것이 없으면 recheck는 알리지 않는다', async () => {
+  w.watch(p, Buffer.from('old'))
+  const read = vi.spyOn(fs, 'readFileSync')
+  w.recheck()
+  await sleep(300)
+  expect(read).toHaveBeenCalledWith(p)
+  expect(events).toEqual([])
+})

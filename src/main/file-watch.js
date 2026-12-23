@@ -14,7 +14,7 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
     file.timer = setTimeout(check, debounceMs, file, retries)
   }
 
-  // shortcut: sync read, so it cannot race update(); go async if a slow network share stalls the app
+  // shortcut: sync read so it cannot race update/unwatch, but a slow network share stalls the window; go async if that bites
   function check(file, retries) {
     let bytes = null   // null: not on disk
     try {
@@ -70,6 +70,10 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
       if (!file) return
       file.known = bytes
       attach(file.dir)
+    },
+    // a renamed or moved parent folder raises no event, so the app asks again when its window gets focus
+    recheck() {
+      files.forEach((f) => schedule(f))
     },
     unwatch(p) {
       const key = keyOf(p)
