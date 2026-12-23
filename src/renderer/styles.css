@@ -77,6 +77,8 @@ body > #tabstrip {
     text-overflow: ellipsis;
   }
 
+  > [data-disk='conflict'] > .tab-title::before { content: '⚠ ' / '디스크에서 변경됨 '; }
+
   .tab-close {
     display: grid;
     place-items: center;

@@ -73,7 +73,14 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
 
     getTopLine() {
       dropTargetIfScrolled()   // the scroll event may still be on its way
-      return target?.line ?? offsetToLine(anchors(), target ? offsetOf(target.el) : paneEl.scrollTop)
+      if (Number.isFinite(target?.line)) return target.line
+      return offsetToLine(anchors(), target?.el ? offsetOf(target.el) : paneEl.scrollTop)
+    },
+
+    // scrollToLine(Infinity) still holds
+    isSentToEnd() {
+      dropTargetIfScrolled()
+      return target?.line === Infinity
     },
 
     scrollToLine(line) { setTarget({ line }) },

@@ -22,7 +22,9 @@ if (MDFILE_USER_DATA) app.setPath('userData', MDFILE_USER_DATA)
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json')
 const allowList = createAllowList()
+const unseen = []            // paths whose file-event is still on its way to the page
 const watcher = createWatcher(({ bytes, ...event }) => {
+  unseen.push(event.path.toLowerCase())
   send('file-event', bytes ? { ...event, ...decodeFile(bytes) } : event)
 })
 
@@ -86,7 +88,9 @@ function openLinked(fromPath, relPath) {
 function save(p, text, info) {
   if (!isString(p) || !allowList.isAllowed(p)) return { ok: false, message: '이 위치에는 저장할 수 없습니다.' }
   if (!isString(text) || !['\r\n', '\n'].includes(info?.eol)) return { ok: false, message: '잘못된 저장 요청입니다.' }
-  if (!watcher.matchesDisk(p)) return { ok: false, changed: true, message: '다른 프로그램이 파일을 바꾸었습니다.' }
+  if (unseen.includes(p.toLowerCase()) || !watcher.matchesDisk(p)) {
+    return { ok: false, changed: true, message: '다른 프로그램이 파일을 바꾸었습니다.' }
+  }
   let bytes
   try {
     bytes = encodeFile(text, info)
@@ -106,10 +110,12 @@ function openFromArgs(paths) {
   else for (const p of paths) send('open-doc', readDoc(p))
 }
 
-async function ask({ message, detail, buttons, cancelId } = {}) {
+// canWait: over a minimized window nothing is asked and the answer is null; 'window-restored' tells when to try again
+async function ask({ message, detail, buttons, cancelId, canWait } = {}) {
   const valid = isString(message) && (detail === undefined || isString(detail))
     && Array.isArray(buttons) && buttons.every(isString) && isString(buttons[cancelId])
   if (!valid) throw new TypeError('ask: bad arguments')
+  if (canWait === true && win.isMinimized()) return null
   if (win.isMinimized()) win.restore()   // closed from the taskbar: the question must be seen
   const { response } = await dialog.showMessageBox(win, { message, detail, buttons, cancelId, noLink: true })
   return response
@@ -145,6 +151,7 @@ function registerIpc() {
       rendererReady = true
       openFromArgs(waiting.splice(0))
     },
+    'file-event-seen': () => { unseen.shift() },
     'close-doc': (p) => { if (isString(p)) watcher.unwatch(p) },
     // the other settings change only through what the user does (recent files, zoom, window)
     'patch-settings': (patch) => {
@@ -212,6 +219,7 @@ function createWindow() {
   webContents.on('render-process-gone', () => { rendererReady = false })
 
   win.on('focus', () => watcher.recheck())
+  win.on('restore', () => send('window-restored'))
   win.on('close', (event) => {
     // a renderer that never started or has died cannot answer, and has nothing left to lose
     if (rendererReady && !closeConfirmed) {

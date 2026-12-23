@@ -28,6 +28,7 @@ export function createTabStrip(el, { store, onActivate, onClose }) {
     tabEl.tabIndex = active ? 0 : -1
     tabEl.title = tab.path ?? title
     tabEl.dataset.id = tab.id
+    tabEl.dataset.disk = tab.disk
 
     const label = document.createElement('span')
     label.className = 'tab-title'

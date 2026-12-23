@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import { expect, test } from 'vitest'
-import { dialogCalls, launch, patchDialogs } from './helpers.js'
+import { dialogCalls, holdDialogs, holdSaves, launch, patchDialogs } from './helpers.js'
 
 const CLOSE_BUTTONS = ['저장', '저장 안 함', '취소']
 const EUCKR = Buffer.from([0xC7, 0xD1, 0xB1, 0xDB])   // '한글'
@@ -39,35 +39,6 @@ async function start(files, open = Object.keys(files)) {
 }
 
 const question = (title) => `"${title}"의 변경 내용을 저장할까요?`
-
-// The next dialogs stay open until release() is called with the text of a button.
-async function holdDialogs(app) {
-  await app.evaluate(({ dialog }) => {
-    globalThis.__dialogCalls = []
-    dialog.showMessageBox = (_win, options) => new Promise((resolve) => {
-      globalThis.__dialogCalls.push({ kind: 'ask', options })
-      globalThis.__release = (button) => resolve({ response: options.buttons.indexOf(button) })
-    })
-  })
-  return (button) => app.evaluate((_, b) => globalThis.__release(b), button)
-}
-
-// Saves write at once, but the page does not get the answer before release() is called.
-async function holdSaves(app) {
-  await app.evaluate(({ ipcMain }) => {
-    const save = ipcMain._invokeHandlers.get('save')
-    ipcMain.removeHandler('save')
-    ipcMain.handle('save', async (...args) => {
-      const result = save(...args)
-      await new Promise((resolve) => { globalThis.__releaseSave = resolve })
-      return result
-    })
-  })
-  return {
-    waiting: () => expect.poll(() => app.evaluate(() => !!globalThis.__releaseSave)).toBe(true),
-    release: () => app.evaluate(() => { globalThis.__releaseSave(); globalThis.__releaseSave = null }),
-  }
-}
 
 test('저장하면 줄바꿈이 보존되고 표시가 사라진다', async () => {
   const { page, titles, edit, answer, asked, bytes, close } = await start({ 'crlf.md': '# A\r\n본문\r\n' })
@@ -127,7 +98,7 @@ test('새 파일은 편집 모드로 열리고 처음 저장할 때 위치를 �
 })
 
 test('저장 위치 선택을 취소하면 그대로', async () => {
-  const { page, dir, titles, source, answer, asked, waitForDialogs, close } = await start({})
+  const { page, dir, titles, source, answer, asked, waitForDialogs, pause, close } = await start({})
   await page.locator('#empty-open').waitFor()
   await page.keyboard.press('Control+n')
   await expect.poll(titles).toEqual(['제목 없음'])
@@ -135,6 +106,7 @@ test('저장 위치 선택을 취소하면 그대로', async () => {
   await answer({ save: [null] })
   await page.keyboard.press('Control+s')
   await waitForDialogs(1)
+  await pause()
   expect(await asked()).toEqual(['save'])
   expect(await titles()).toEqual(['제목 없음 ●'])
   expect(await source()).toBe('hi')
@@ -192,12 +164,13 @@ test('줄바꿈이 섞인 파일은 통일을 알린다', async () => {
 })
 
 test('읽기 전용 파일 저장 실패는 알리고 내용을 지킨다', async () => {
-  const { app, page, path, titles, source, edit, answer, waitForDialogs, disk, close } = await start({ 'a.md': '가' })
+  const { app, page, path, titles, source, edit, answer, waitForDialogs, pause, disk, close } = await start({ 'a.md': '가' })
   await edit('X')
   await answer({ ask: ['확인'] })
   fs.chmodSync(path('a.md'), 0o444)
   await page.keyboard.press('Control+s')
   await waitForDialogs(1)
+  await pause()
   fs.chmodSync(path('a.md'), 0o666)
   expect((await dialogCalls(app))[0].options).toMatchObject({
     message: '저장하지 못했습니다.', detail: '파일이 읽기 전용이거나 접근 권한이 없습니다.', buttons: ['확인'], cancelId: 0,
@@ -209,13 +182,14 @@ test('읽기 전용 파일 저장 실패는 알리고 내용을 지킨다', asyn
 })
 
 test('저장 직전에 밖에서 바뀐 파일은 덮어쓰지 않는다', async () => {
-  const { page, path, titles, source, edit, answer, asked, waitForDialogs, disk, close } = await start({ 'a.md': '가' })
+  const { page, path, titles, source, edit, answer, asked, waitForDialogs, pause, disk, close } = await start({ 'a.md': '가' })
   await edit('X')
-  await answer({ ask: ['확인'] })
+  await answer({ ask: ['내 편집 유지'] })
   fs.writeFileSync(path('a.md'), '밖')
   await page.keyboard.press('Control+s')
   await waitForDialogs(1)
-  expect(await asked()).toEqual(['저장하지 못했습니다.'])
+  await pause()
+  expect(await asked()).toEqual(['"a.md"이(가) 다른 프로그램에서 변경되었습니다.'])
   expect(await titles()).toEqual(['a.md ●'])
   expect(await source()).toBe('가X')
   expect(disk('a.md')).toBe('밖')
@@ -223,11 +197,12 @@ test('저장 직전에 밖에서 바뀐 파일은 덮어쓰지 않는다', async
 })
 
 test('변경이 있는 탭 닫기: 취소 / 저장 안 함 / 저장', async () => {
-  const { app, page, tab, titles, source, edit, answer, waitForDialogs, disk, close } = await start({ 'a.md': '가', 'b.md': '나' })
+  const { app, page, tab, titles, source, edit, answer, waitForDialogs, pause, disk, close } = await start({ 'a.md': '가', 'b.md': '나' })
   await edit('X')
   await answer({ ask: ['취소', '저장 안 함', '저장'] })
   await page.keyboard.press('Control+w')
   await waitForDialogs(1)
+  await pause()
   expect(await titles()).toEqual(['a.md', 'b.md ●'])
   expect(await source()).toBe('나X')
 
@@ -247,12 +222,13 @@ test('변경이 있는 탭 닫기: 취소 / 저장 안 함 / 저장', async () =
 })
 
 test('탭을 닫으며 저장하다 그만두거나 실패하면 탭이 남는다', async () => {
-  const { page, path, titles, answer, asked, waitForDialogs, edit, disk, close } = await start({ 'a.md': '가' })
+  const { page, path, titles, answer, asked, waitForDialogs, pause, edit, disk, close } = await start({ 'a.md': '가' })
   await edit('X')
   fs.chmodSync(path('a.md'), 0o444)
   await answer({ ask: ['저장', '확인'] })
   await page.keyboard.press('Control+w')
   await waitForDialogs(2)
+  await pause()
   fs.chmodSync(path('a.md'), 0o666)
   expect(await asked()).toEqual([question('a.md'), '저장하지 못했습니다.'])
   expect(await titles()).toEqual(['a.md ●'])
@@ -264,6 +240,7 @@ test('탭을 닫으며 저장하다 그만두거나 실패하면 탭이 남는�
   await answer({ ask: ['저장'], save: [null] })
   await page.keyboard.press('Control+w')
   await waitForDialogs(2)
+  await pause()
   expect(await asked()).toEqual([question('제목 없음'), 'save'])
   expect(await titles()).toEqual(['a.md ●', '제목 없음 ●'])
   await close()

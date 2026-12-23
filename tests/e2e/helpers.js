@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { _electron } from 'playwright-core'
-import { afterAll } from 'vitest'
+import { afterAll, expect } from 'vitest'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const closers = []
@@ -86,4 +86,34 @@ export async function patchDialogs(app, { ask = [], save = [], open = [] } = {})
 
 export function dialogCalls(app) {
   return app.evaluate(() => globalThis.__dialogCalls ?? [])
+}
+
+// The next dialogs stay open until release() is called with the text of a button.
+export async function holdDialogs(app) {
+  await app.evaluate(({ dialog }) => {
+    globalThis.__dialogCalls = []
+    dialog.showMessageBox = (_win, options) => new Promise((resolve) => {
+      globalThis.__dialogCalls.push({ kind: 'ask', options })
+      globalThis.__release = (button) => resolve({ response: options.buttons.indexOf(button) })
+    })
+  })
+  return (button) => app.evaluate((_, b) => globalThis.__release(b), button)
+}
+
+// Saves write at once, but the page does not get the answer before release() is called.
+// Relies on Electron's private ipcMain._invokeHandlers: there is no public way to reach the real handler.
+export async function holdSaves(app) {
+  await app.evaluate(({ ipcMain }) => {
+    const save = ipcMain._invokeHandlers.get('save')
+    ipcMain.removeHandler('save')
+    ipcMain.handle('save', async (...args) => {
+      const result = save(...args)
+      await new Promise((resolve) => { globalThis.__releaseSave = resolve })
+      return result
+    })
+  })
+  return {
+    waiting: () => expect.poll(() => app.evaluate(() => !!globalThis.__releaseSave)).toBe(true),
+    release: () => app.evaluate(() => { globalThis.__releaseSave(); globalThis.__releaseSave = null }),
+  }
 }

@@ -19,6 +19,7 @@ const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scro
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 
 let shownTab = null
+let shownText = null   // the active tab's text as shown, or as the editor reported it
 let drawnPath = null   // pictures are looked up beside this file
 let reportedDirty = false
 let painted = false
@@ -85,7 +86,9 @@ function refresh() {
   tabstrip.render()
   document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - mdfile` : 'mdfile'
   if (tab !== shownTab) showTab(tab)
+  else if (tab && tab.text !== shownText) showReloaded()
   else if (tab && tab.path !== drawnPath) redraw()
+  files.checkConflict(tab)
 }
 
 // The preview follows the editor line by line, so in both modes it knows the position.
@@ -94,10 +97,22 @@ function rememberView(tab) {
   if (tab.mode === 'edit') tab.editorState = editor.getState()
 }
 
+// The store has replaced the text and dropped the editor state.
+function showReloaded() {
+  // at the end the two sides show different lines, and the end may be elsewhere now: the editor's line counts
+  const atEnd = preview.isSentToEnd()
+  shownTab.topLine = atEnd && shownTab.mode === 'edit' ? editor.getTopLine() : preview.getTopLine()
+  shownText = shownTab.text
+  drawPreview()
+  showMode()
+  if (atEnd) scrollPreview()
+}
+
 function showTab(tab) {
   const leftTab = shownTab
   if (leftTab) rememberView(leftTab)
   shownTab = tab
+  shownText = tab?.text
   drawPreview()
   if (!tab) {
     workspaceEl.dataset.mode = 'empty'
@@ -115,8 +130,10 @@ function showMode() {
   const { mode, text, topLine } = shownTab
   workspaceEl.dataset.mode = mode
   if (mode === 'edit') {
+    const isNew = !shownTab.editorState
     editor.setState(shownTab.editorState ??= editor.newState(text))
     editor.scrollToLine(topLine)
+    if (isNew) editor.bringCursorIntoView()
   }
   preview.scrollToLine(topLine)
   if (tabstripEl.contains(document.activeElement)) return
@@ -141,13 +158,14 @@ function drawPreview() {
 }
 
 function redraw() {
-  const line = preview.getTopLine()
+  const line = preview.isSentToEnd() ? Infinity : preview.getTopLine()
   drawPreview()
   preview.scrollToLine(line)
 }
 
 function textEdited(text) {
   if (shownTab?.mode !== 'edit') return   // the editor is hidden and holds the text of an earlier tab
+  shownText = text
   store.setText(shownTab.id, text)
   clearTimeout(redrawTimer)
   redrawTimer = setTimeout(redraw, 150)
@@ -183,6 +201,8 @@ for (const type of ['dragover', 'drop']) {
 emptyOpenEl.addEventListener('click', () => runCommand('file.open'))
 
 api.onOpenDoc((doc) => files.openDocs([doc]))
+api.onFileEvent(files.handleFileEvent)
+api.onWindowRestored(() => files.checkConflict(store.active))
 api.onCloseRequested(files.requestWindowClose)
 api.ready()
 // Documents given on the command line arrive before this answer, so the empty screen does not flash first.

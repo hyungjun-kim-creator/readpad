@@ -10,24 +10,72 @@ const OPEN_ERRORS = {
 
 export function createFiles({ store, ask, status }) {
   function openDocs(docs) {
-    for (const doc of docs) if (!doc.error) store.open(doc)
+    for (const doc of docs) {
+      if (doc.error) continue
+      const tab = store.findByPath(doc.path)
+      // Main has read the file again and will not report what it found as a change.
+      // Unsaved text over an unchanged file is not a conflict, though.
+      if (tab && !(isDirty(tab) && tab.savedText === doc.text)) handleFileEvent({ ...doc, type: 'changed' })
+      store.open(doc)
+    }
     const errors = docs.filter((doc) => doc.error)
     if (errors.length) status(errors.map((e) => `${OPEN_ERRORS[e.error]}: ${e.path}`).join('\n'))
   }
 
   const tabById = (id) => store.tabs.find((t) => t.id === id)
+  const titleOf = (tab) => tabTitles(store.tabs)[store.tabs.indexOf(tab)]
   const tell = (message, detail) => ask({ message, detail, buttons: ['확인'], cancelId: 0 })
 
-  // One save or close at a time: a request that comes while another waits for an answer or the disk is ignored.
+  // One save, close or conflict question at a time: a request that comes while another waits for an answer
+  // or the disk is ignored. A conflict stays marked on its tab, so its question comes afterwards.
   let busy = false
   const exclusive = (fn) => async (...args) => {
     if (busy) return false
     busy = true
+    let result
     try {
-      return await fn(...args)
+      result = await fn(...args)
     } finally {
       busy = false
     }
+    if (result !== null) checkConflict(store.active)   // null: put off until the window is restored
+    return result
+  }
+
+  // false: the user took the disk's content instead. null: not asked, because the window is minimized
+  async function keepsEdits(tab, canWait) {
+    const answer = await ask({
+      message: `"${titleOf(tab)}"이(가) 다른 프로그램에서 변경되었습니다.`,
+      buttons: ['디스크의 내용으로 다시 불러오기', '내 편집 유지'], cancelId: 1, canWait,
+    })
+    if (answer === null) return null
+    store.resolveConflict(tab.id, answer === 0 ? 'reload' : 'keep')
+    return answer === 1
+  }
+
+  const askConflict = exclusive((tab) => keepsEdits(tab, true))
+
+  async function checkConflict(tab) {
+    await null   // when several tabs are activated in a row, only the last one is looked at
+    if (tab?.disk === 'conflict' && tab === store.active) await askConflict(tab)
+  }
+
+  // true: nothing on the disk would be overwritten without the user's consent
+  async function mayOverwrite(tab) {
+    if (tab.disk === 'conflict' && !await keepsEdits(tab)) return false
+    if (tab.disk === 'kept' && await ask({
+      message: '디스크의 파일이 바뀌었습니다. 덮어쓸까요?', buttons: ['덮어쓰기', '취소'], cancelId: 1,
+    }) !== 0) return false
+    return tab.disk !== 'conflict' || mayOverwrite(tab)   // changed again during a question
+  }
+
+  let saving = null   // the save whose answer is not here yet
+
+  function handleFileEvent(e) {
+    // the answer to the save tells an older state of the disk than this event, so it goes first
+    const again = () => handleFileEvent(e)
+    if (saving) saving.then(again, again)
+    else if (store.applyDiskEvent(e) === 'deleted') status(`파일이 없어졌습니다: ${e.path}`)
   }
 
   async function acceptsChanges({ info }) {
@@ -43,12 +91,24 @@ export function createFiles({ store, ask, status }) {
 
   async function write(tab, path) {
     const { text, path: oldPath } = tab
-    const result = await api.save(path, text, tab.info)
+    let result
+    try {
+      result = await (saving = api.save(path, text, tab.info))
+    } finally {
+      saving = null
+    }
     if (!result.ok) {
-      await tell('저장하지 못했습니다.', result.message)
+      // changed: a file event follows and raises the conflict question
+      if (!result.changed) await tell('저장하지 못했습니다.', result.message)
       return false
     }
     if (!tabById(tab.id)) return true
+    // a second launch can open the new path while it is being written
+    const twin = store.findByPath(path)
+    if (twin && twin !== tab && !isDirty(twin)) {
+      store.close(twin.id)
+      store.activate(tab.id)
+    }
     store.markSaved(tab.id, { path, info: result.info, text })
     if (oldPath && !store.findByPath(oldPath)) api.closeDoc(oldPath)
     return true
@@ -56,7 +116,10 @@ export function createFiles({ store, ask, status }) {
 
   async function save(tab) {
     if (tab.path === null) return saveAs(tab)
-    return await acceptsChanges(tab) && write(tab, tab.path)
+    if (!await mayOverwrite(tab) || !await acceptsChanges(tab)) return false
+    // the file can have changed while the last question was open
+    if (tab.disk === 'conflict' && !await mayOverwrite(tab)) return false
+    return write(tab, tab.path)
   }
 
   async function saveAs(tab) {
@@ -67,22 +130,25 @@ export function createFiles({ store, ask, status }) {
       await tell('이미 열려 있는 파일입니다. 다른 이름을 골라 주세요.')
       return false
     }
+    if (store.findByPath(path) === tab && !await mayOverwrite(tab)) return false
     return write(tab, path)
   }
 
   // true: the unsaved text was saved, or the user agreed to lose it
   async function settle(tab) {
-    const title = tabTitles(store.tabs)[store.tabs.indexOf(tab)]
     const answer = await ask({
-      message: `"${title}"의 변경 내용을 저장할까요?`, buttons: ['저장', '저장 안 함', '취소'], cancelId: 2,
+      message: `"${titleOf(tab)}"의 변경 내용을 저장할까요?`, buttons: ['저장', '저장 안 함', '취소'], cancelId: 2,
     })
-    // still dirty after the save: something was typed meanwhile
-    if (answer === 0) return await save(tab) && !isDirty(tab)
-    return answer === 1
+    if (answer !== 0) return answer === 1
+    await save(tab)
+    // Dirty: not saved, or something was typed meanwhile. Clean without a save: the user took the disk's content.
+    return !isDirty(tab)
   }
 
   return {
     openDocs,
+    handleFileEvent,
+    checkConflict,
 
     async openDialog() {
       openDocs(await api.openDialog())
@@ -128,6 +194,7 @@ export function createFiles({ store, ask, status }) {
         if (isDirty(tab)) dropped.set(tab.id, text)
       }
       api.closeWindow()
+      await new Promise(() => {})   // stays locked: no question may come up in the closing window
     }),
   }
 }
