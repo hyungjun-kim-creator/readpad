@@ -115,9 +115,30 @@ test('줄 처음의 태그 언급 뒤도 글자로 보인다', () => {
   }
 })
 test('닫힌 svg 는 내용까지 버린다', () => {
-  for (const svg of ['a <svg><text>hid</text></svg> b', '<svg>\n<text>hid</text>\n\n<text>hid</text>\n</svg>', 'a <svg /> b']) {
+  // a blank line ends the HTML block, so what follows it is text of the document again
+  for (const svg of ['a <svg><text>hid</text></svg> b', '<svg>\n<text>hid</text>\n\n<text>shown</text>\n</svg>', 'a <svg /> b']) {
     const d = dom(`Use <svg> here.\n\n${svg}\n\nafter`)
     expect(d.querySelector('svg')).toBe(null); expect(d.textContent).not.toContain('hid')
     expect(d.textContent).toContain('Use <svg> here.'); expect(d.textContent).toContain('after')
+    expect(d.textContent.includes('shown')).toBe(svg.includes('shown'))
+  }
+})
+test.each(['path', 'text', 'line', 'pattern', 'filter', 'view', 'mask', 'metadata', 'desc', 'symbol', 'feImage', 'foreignObject', 'mi', 'mo', 'mtext', 'annotation-xml'])(
+  'SVG 나 MathML 의 이름과 같은 <%s> 언급 뒤의 글이 사라지지 않는다', (tag) => {
+    const d = dom(`사용법: tool <${tag}> 다음에 옵션을 적습니다. **지우지 마세요.**\n\n<${tag}>\n줄 처음\n</${tag}>\n\n끝`)
+    expect(d.querySelector(tag)).toBe(null)
+    expect(d.querySelector('p').textContent).toBe('사용법: tool  다음에 옵션을 적습니다. 지우지 마세요.')
+    expect(d.querySelector('p strong').textContent).toBe('지우지 마세요.')
+    for (const part of ['줄 처음', '끝']) expect(d.textContent).toContain(part)
+  })
+test('이름을 모르는 태그 안의 내용도 정화한다', () => {
+  const evil = '<img src=x onerror="window.x=1"><script>window.x=1</script><a href="javascript:alert(1)">k</a><iframe src="https://a.b"></iframe><svg><image href="//srv/c.png"/></svg>'
+  for (const open of ['<path>', '<path><mi>', '<text><b><desc><view>', '<path onload="window.x=1" style="color:red">']) {
+    for (const src of [`앞 ${open}${evil} 뒤`, `${open}${evil}\n뒤`, `<div>${open}${evil}</div>뒤`]) {
+      const d = dom(src)
+      expect(d.querySelector('script, iframe, svg, image, path, mi, text, desc, view, [onerror], [onload], [style], [href]'), src).toBe(null)
+      expect(d.querySelector('img'), src).not.toBe(null)
+      for (const part of ['k', '뒤']) expect(d.textContent, src).toContain(part)
+    }
   }
 })

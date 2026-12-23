@@ -42,6 +42,18 @@ test('열면 서식이 적용되어 보이고 스크립트는 실행되지 않�
   await close()
 })
 
+test('이름을 모르는 태그 뒤의 글은 보이고 그 안의 위험한 것은 지워진다', async () => {
+  const evil = '<path><mi><img src="x" onerror="window.__pwned=1"><iframe src="https://a.b"></iframe><a href="javascript:window.__pwned=1">k</a>'
+  const { page, close } = await start(['tags.md'], { 'tags.md': `사용법: tool <path> 다음에 옵션을 적습니다. **지우지 마세요.**\n\n${evil} 뒤\n\n<text>${evil}\n뒤\n` })
+  expect(await page.locator('#preview p').first().textContent()).toBe('사용법: tool  다음에 옵션을 적습니다. 지우지 마세요.')
+  expect(await page.locator('#preview').textContent()).toMatch(/k 뒤[^]*k\s뒤/)
+  expect(await page.locator('#preview').locator('path, mi, text, iframe, [onerror], [href]').count()).toBe(0)
+  await page.waitForFunction(() => [...document.querySelectorAll('#preview img')].every((img) => img.complete))
+  expect(await page.locator('#preview img').count()).toBe(2)
+  expect(await page.evaluate(() => window.__pwned)).toBeUndefined()
+  await close()
+})
+
 test('파일 없이 실행하면 안내 화면이 보인다', async () => {
   const { app, page, path, tabs, mode, close } = await start([])
   await expect.poll(mode).toBe('empty')

@@ -55,6 +55,12 @@ function filterTags(tokens) {
 let headingIds = new Set()
 
 DOMPurify.addHook('uponSanitizeElement', (node, { tagName }) => {
+  // "tool <path>": DOMPurify drops names it knows from SVG and MathML together with all the text that follows.
+  if (node instanceof HTMLUnknownElement) {
+    // behind the node: the walk goes on from here, and in front of it they would not be sanitized
+    while (node.lastChild) node.after(node.lastChild)
+    node.remove()
+  }
   if (tagName === 'input' && node.getAttribute('type')?.toLowerCase() !== 'checkbox') node.remove()
 })
 // DOMPurify drops ids such as "title" or "links" that shadow document properties; headings cannot clobber them.
