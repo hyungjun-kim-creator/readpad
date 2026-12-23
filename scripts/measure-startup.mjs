@@ -41,10 +41,19 @@ async function measureOnce() {
     if (child.pid && running()) {
       const exited = new Promise((resolve) => child.once('exit', resolve))
       // the whole tree of the process started here, never by image name
-      execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
-      await exited
+      try {
+        execFileSync('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
+      } catch {
+        child.kill()   // taskkill also fails when the process has just exited by itself
+      }
+      await Promise.race([exited, sleep(5000, null, { ref: false })])
     }
-    fs.rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
+    try {
+      fs.rmSync(userData, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 })
+    } catch (e) {
+      // a throw in finally would replace the measured value
+      console.error(`임시 폴더를 지우지 못함: ${userData} (${e.code})`)
+    }
   }
 }
 

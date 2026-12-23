@@ -35,7 +35,6 @@ export async function launch({ files = {}, open = [], userData } = {}) {
   const app = await _electron.launch({
     // keep drawing while the user's own windows cover the test window
     args: [
-      '--disable-features=CalculateNativeWinOcclusion',
       '--disable-backgrounding-occluded-windows',
       '--disable-renderer-backgrounding',
       '.',
@@ -56,6 +55,7 @@ export async function launch({ files = {}, open = [], userData } = {}) {
   return { app, page, dir, userData, path: file, close }
 }
 
+// a second call starts over: new answers, and dialogCalls no longer returns the earlier calls
 export async function patchDialogs(app, { ask = [], save = [], open = [] } = {}) {
   await app.evaluate(({ dialog }, queues) => {
     const calls = (globalThis.__dialogCalls = [])

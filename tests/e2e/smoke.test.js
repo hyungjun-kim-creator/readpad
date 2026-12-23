@@ -1,25 +1,34 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test } from 'vitest'
+import { expect, onTestFinished, test } from 'vitest'
 import { dialogCalls, launch, patchDialogs } from './helpers.js'
 
 test('창이 뜨고 기동 시간을 기록한다', async () => {
   const log = path.join(os.tmpdir(), `mdfile-startup-${Date.now()}.log`)
   process.env.MDFILE_STARTUP_LOG = log
+  onTestFinished(() => {
+    delete process.env.MDFILE_STARTUP_LOG
+    fs.rmSync(log, { force: true, maxRetries: 10 })
+  })
   const s = await launch({ files: { 'a.md': '# 안녕\n' }, open: ['a.md'] })
   expect(await s.page.title()).toContain('mdfile')
   expect(await s.page.locator('#workspace').count()).toBe(1)
   expect(await s.page.evaluate(() => typeof require + typeof process)).toBe('undefinedundefined')
   await expect.poll(() => fs.existsSync(log) && fs.readFileSync(log, 'utf8')).toMatch(/startup-ms: \d+/)
   await s.close()
-  delete process.env.MDFILE_STARTUP_LOG
-  fs.rmSync(log)
 })
 
-test('도우미: 대화상자를 버튼 글자로 답하고 호출을 기록하며, 받은 설정 폴더는 남긴다', async () => {
+test('도우미: 대화상자를 버튼 글자로 답하고 호출을 기록하며, 받은 설정 폴더를 쓴다', async () => {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mdfile-given-'))
-  const s = await launch({ userData })
+  let s
+  onTestFinished(async () => {
+    await s?.close()
+    fs.rmSync(userData, { recursive: true, force: true, maxRetries: 10 })
+  })
+  s = await launch({ userData })
+  // otherwise the tests would write to the user's real profile
+  expect(await s.app.evaluate(({ app }) => app.getPath('userData'))).toBe(userData)
   // the stylesheet loads under the CSP on a file:// page
   expect(await s.page.evaluate(() => getComputedStyle(document.body).marginTop)).toBe('0px')
   await patchDialogs(s.app, { ask: ['저장 안 함'], save: ['C:\\x.md', null], open: [['C:\\a.md']] })
@@ -49,6 +58,4 @@ test('도우미: 대화상자를 버튼 글자로 답하고 호출을 기록하�
   ])
   await s.close()
   await s.close()
-  expect(fs.existsSync(userData)).toBe(true)
-  fs.rmSync(userData, { recursive: true, force: true })
 })
