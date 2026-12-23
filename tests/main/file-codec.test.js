@@ -57,3 +57,9 @@ test('BOM 두 개는 바이트가 보존됨', () => {
   expect(decodeFile(b).text).toBe('\uFEFFa\n')
   expect(roundTrip(b)).toBe(true)
 })
+test('BOM UTF-8에 잘못된 바이트가 있으면 lossy 표시', () => {
+  const { text, info } = decodeFile(Buffer.concat([bom, Buffer.from([0x61, 0xFF])]))
+  expect(text).toBe('a\uFFFD'); expect(info).toMatchObject({ encoding: 'utf8', bom: true, lossy: true })
+  expect('lossy' in savedInfo(info)).toBe(false)
+  expect('lossy' in decodeFile(Buffer.concat([bom, u8('a\uFFFD')])).info).toBe(false)
+})

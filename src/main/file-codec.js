@@ -10,7 +10,15 @@ const decode = (encoding, bytes, fatal = false) => new TextDecoder(encoding, { f
 function detect(bytes) {
   for (const [encoding, mark] of BOMS) {
     if (mark.every((b, i) => bytes[i] === b)) {
-      return { encoding, bom: true, raw: decode(encoding, bytes.subarray(mark.length)) }
+      const body = bytes.subarray(mark.length)
+      if (encoding === 'utf8') {
+        try {
+          return { encoding, bom: true, raw: decode(encoding, body, true) }
+        } catch {
+          return { encoding, bom: true, raw: decode(encoding, body), lossy: true }
+        }
+      }
+      return { encoding, bom: true, raw: decode(encoding, body) }
     }
   }
   try {
@@ -21,14 +29,14 @@ function detect(bytes) {
 }
 
 export function decodeFile(bytes) {
-  const { encoding, bom, raw } = detect(bytes)
+  const { encoding, bom, raw, lossy } = detect(bytes)
   const crlf = raw.match(/\r\n/g)?.length ?? 0
   const lf = (raw.match(/\n/g)?.length ?? 0) - crlf
   // a lone \r cannot be restored on save, so it counts as mixed and the app asks first
   const mixedEol = (crlf > 0 && lf > 0) || /\r(?!\n)/.test(raw)
   return {
     text: raw.replace(/\r\n?/g, '\n'),
-    info: { encoding, bom, eol: lf > crlf ? '\n' : '\r\n', mixedEol },
+    info: { encoding, bom, eol: lf > crlf ? '\n' : '\r\n', mixedEol, ...(lossy && { lossy }) },
   }
 }
 
