@@ -52,33 +52,44 @@ export function createEditor(parent, { onChange, onScroll }) {
   const { scrollDOM } = view
   const getText = () => view.state.doc.toString()
 
-  // The line where scrollToLine left the view. Its scroll event, and the small corrections
-  // CodeMirror makes when it measures the lines, stay on that line and are not reported.
+  // Where scrollToLine left the view. Its scroll event, and the corrections CodeMirror makes
+  // when it measures the lines, stay on that line and are not reported.
   let sentLine = null
 
-  // A block is one line, or several when some are folded away.
-  function linesOf(block) {
+  // A block is one line, or several when some are folded away. The padding above belongs to the first one.
+  function areaOf(block) {
     const { doc } = view.state
     const first = doc.lineAt(block.from).number - 1
-    return { first, count: doc.lineAt(block.to).number - first }
+    const padding = view.documentPadding.top
+    const top = block.from === 0 ? 0 : padding + block.top
+    return { first, count: doc.lineAt(block.to).number - first, top, height: padding + block.bottom - top }
   }
 
   function getTopLine() {
-    const y = scrollDOM.scrollTop - view.documentPadding.top
-    const block = view.lineBlockAtHeight(y)
-    const { first, count } = linesOf(block)
-    return first + count * Math.min(Math.max((y - block.top) / block.height, 0), 1)
+    const { first, count, top, height } = areaOf(view.lineBlockAtHeight(scrollDOM.scrollTop - view.documentPadding.top))
+    return first + count * Math.min((scrollDOM.scrollTop - top) / height, 1)
+  }
+
+  function offsetOf(line) {
+    const { doc } = view.state
+    const { from } = doc.line(Math.min(Math.floor(line), doc.lines - 1) + 1)
+    const { first, count, top, height } = areaOf(view.lineBlockAt(from))
+    return top + height * Math.min((line - first) / count, 1)
   }
 
   scrollDOM.addEventListener('scroll', () => {
-    if (sentLine !== null && Math.abs(getTopLine() - sentLine) < 0.05) return
+    if (sentLine !== null && Math.abs(offsetOf(sentLine) - scrollDOM.scrollTop) <= 1) return
     sentLine = null
     onScroll()
   })
 
   return {
     newState,
-    setState: (state) => view.setState(state),
+    setState(state) {
+      view.setState(state)
+      // The old position means nothing here; measuring the new lines around it makes CodeMirror chase it in circles.
+      scrollDOM.scrollTop = 0
+    },
 
     getState() {
       // ends an unfinished Korean syllable here, so that it does not go on in the next document
@@ -91,18 +102,31 @@ export function createEditor(parent, { onChange, onScroll }) {
 
     // Scrolls without a transaction, so an unfinished Korean syllable is left alone.
     scrollToLine(line) {
-      const { doc } = view.state
-      const { from } = doc.line(Math.min(Math.floor(line), doc.lines - 1) + 1)
       // twice: lines never shown before have only an estimated height the first time
       for (let i = 0; i < 2; i++) {
         view.requestMeasure()
         view.lineBlockAtHeight(0)   // measures now instead of in the next frame
-        const block = view.lineBlockAt(from)
-        const { first, count } = linesOf(block)
-        const top = view.documentPadding.top + block.top + block.height * Math.min((line - first) / count, 1)
-        scrollDOM.scrollTop = line > 0 ? top : 0
+        scrollDOM.scrollTop = offsetOf(line)
       }
       sentLine = getTopLine()
+      // CodeMirror notes the position on scroll events only, and on focus it leaves the top for the last one noted
+      scrollDOM.dispatchEvent(new Event('scroll'))
+    },
+
+    // Typing must start where the reader is looking, not at an old place out of sight.
+    bringCursorIntoView() {
+      const pane = scrollDOM.getBoundingClientRect()
+      const cursor = view.coordsAtPos(view.state.selection.main.head)
+      if (cursor && cursor.top >= pane.top && cursor.bottom <= pane.bottom) return
+      const rowHeight = view.defaultLineHeight
+      const inView = (block) => {
+        const y = view.documentTop + block.top
+        return y >= pane.top - 1 && y + rowHeight <= pane.bottom
+      }
+      const line = view.viewportLineBlocks.find(inView)
+      // inside a paragraph taller than the window no line starts in view: take a row
+      const anchor = line?.from ?? view.posAtCoords({ x: pane.left, y: pane.top + rowHeight * 1.5 }, false)
+      view.dispatch({ selection: { anchor } })
     },
 
     // the last line is in view

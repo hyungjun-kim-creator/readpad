@@ -178,6 +178,116 @@ test('스크롤이 함께 움직인다', async () => {
   await close()
 })
 
+test('맨 위를 보다가 편집 모드로 바꾸면 맨 위 그대로다', async () => {
+  const { page, tab, mode, toggle, topLine, scrollEditorTo, scrollPreviewTo, close } = await start(['b.md', 'other.md', 'long.md'], { 'other.md': long })
+  const pane = page.locator('#preview-pane')
+  const expectTop = async () => {
+    for (let i = 0; i < 3; i++) await settle(page)
+    expect(await topLine()).toBe(0)
+    expect(await pane.evaluate((el) => el.scrollTop)).toBe(0)
+  }
+  // the same tab
+  await scrollPreviewTo('제목 5')
+  await toggle('edit')
+  await settle(page)
+  expect(await topLine()).toBe(20)
+  await toggle('view')
+  await pane.evaluate((el) => { el.scrollTop = 0 })
+  await settle(page)
+  await toggle('edit')
+  await expectTop()
+  // another tab
+  await scrollEditorTo(20)
+  await tab('other.md').click()
+  await toggle('edit')
+  await expectTop()
+  // with the keys in the tab strip, past a tab in view mode: the editor gets the focus only later
+  await tab('long.md').click()
+  await scrollEditorTo(20)
+  await tab('long.md').focus()
+  await page.keyboard.press('ArrowRight')
+  expect(await mode()).toBe('view')
+  await page.keyboard.press('ArrowRight')
+  await expectTop()
+  await page.locator('.cm-line').nth(2).click()
+  await expectTop()
+  await close()
+})
+
+test('문서 중간에서 편집 모드로 바꾸면 커서가 보이는 자리에 있다', async () => {
+  const { page, active, preview, toggle, scrollPreviewTo, close } = await start(['long.md'])
+  const cursorLine = () => page.locator('.cm-lineNumbers .cm-activeLineGutter').textContent().then((n) => Number(n) - 1)
+  await scrollPreviewTo('제목 60')
+  await toggle('edit')
+  expect(await cursorLine()).toBe(240)
+  expect(await active.textContent()).toBe('long.md')
+  await page.keyboard.press('Control+z')   // nothing to undo
+  expect(await cursorLine()).toBe(240)
+  const scrollTop = () => page.locator('.cm-scroller').evaluate((el) => el.scrollTop)
+  const before = await scrollTop()
+  await page.keyboard.type('x')
+  await expect.poll(preview).toContain('x## 제목 60')
+  expect(Math.abs(await scrollTop() - before)).toBeLessThanOrEqual(6)   // CodeMirror keeps 5 px above the cursor
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => active.textContent()).toBe('long.md')
+
+  // a cursor in view stays, also in the middle of a line
+  await page.locator('.cm-line', { hasText: '문단 62' }).click()
+  await page.keyboard.press('End')
+  await toggle('view')
+  await toggle('edit')
+  expect(await cursorLine()).toBe(250)
+  await page.keyboard.type('!')
+  await expect.poll(preview).toContain('문단 62!')
+
+  // out of view: moved again
+  await toggle('view')
+  await scrollPreviewTo('제목 10')
+  await toggle('edit')
+  expect(await cursorLine()).toBe(40)
+  await close()
+})
+
+// paragraphs of about 100 rows
+const huge = Array.from({ length: 12 }, (_, i) => `## 제목 ${i}\n\n${'아주 긴 문단입니다. '.repeat(400)}\n`).join('\n')
+
+test('아주 긴 문단 안에서도 스크롤과 커서가 맞는다', async () => {
+  const { page, preview, toggle, scrollPreviewTo, close } = await start(['huge.md'], { 'huge.md': huge })
+  const warnings = []
+  page.on('console', (m) => warnings.push(m.text()))
+  const pane = page.locator('#preview-pane')
+  const scrollTop = () => pane.evaluate((el) => el.scrollTop)
+  const scrollBy = (selector, y) => page.locator(selector).evaluate((el, y) => { el.scrollTop += y }, y)
+  await scrollPreviewTo('제목 4')
+  await scrollBy('#preview-pane', 500)
+  await toggle('edit')
+  await settle(page)
+  // nothing but the inside of one paragraph is in view
+  await page.keyboard.type('여기다')
+  await expect.poll(preview).toContain('여기다')
+  const typedAt = (await preview()).split('여기다')[0].split('제목').length - 2
+  expect(typedAt).toBe(4)
+  for (let i = 0; i < 3; i++) await settle(page)
+  // two rows are a small part of this paragraph
+  const before = await scrollTop()
+  await scrollBy('.cm-scroller', 45)
+  await expect.poll(scrollTop).toBeGreaterThan(before + 10)
+
+  for (const title of ['제목 11', '제목 10', '제목 9']) {
+    await toggle('view')
+    await scrollPreviewTo(title)
+    await scrollBy('#preview-pane', 1500)
+    await toggle('edit')
+    await settle(page)
+  }
+  await toggle('view')
+  await pane.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await toggle('edit')
+  for (let i = 0; i < 3; i++) await settle(page)
+  expect(warnings).toEqual([])
+  await close()
+})
+
 test('미리보기를 움직여도 따라온 편집기가 미리보기를 되밀지 않는다', async () => {
   const { page, toggle, close } = await start(['long.md'])
   await toggle('edit')

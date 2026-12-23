@@ -119,6 +119,7 @@ function setMode(mode) {
   rememberView(shownTab)
   shownTab.mode = mode
   showMode()
+  if (mode === 'edit') editor.bringCursorIntoView()
 }
 
 function drawPreview() {
