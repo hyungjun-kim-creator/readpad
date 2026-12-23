@@ -51,7 +51,8 @@ export async function launch({ files = {}, open = [], userData } = {}) {
   }
   closers.push(close)
   const page = await app.firstWindow()
-  await page.locator('#workspace').waitFor({ state: 'attached' })
+  // app.js builds the menu bar and registers its key handlers in one go: before that a key press is lost
+  await page.locator('#menubar > [role=menuitem]').first().waitFor({ state: 'attached' })
   return { app, page, dir, userData, path: file, close }
 }
 

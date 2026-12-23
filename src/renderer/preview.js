@@ -8,6 +8,7 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
   // so the view is sent there again until the user scrolls.
   let target = null
   let sentTo = 0
+  let headingEls = []   // {id, el} of the headings of the list, in document order
 
   const offsetOf = (el) => el.getBoundingClientRect().top - paneEl.getBoundingClientRect().top + paneEl.scrollTop
 
@@ -25,6 +26,13 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
   // a closed <details> around el would keep it out of sight
   function unfold(el) {
     for (let box = el.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  }
+
+  function jumpTo(el) {
+    if (!el) return null
+    unfold(el)
+    setTarget({ el })
+    return headingEls.find((h) => h.el === el)?.id ?? null
   }
 
   function setTarget(next) {
@@ -73,6 +81,12 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       setTarget(null)
       articleEl.replaceChildren(template.content)
       lineCount = text.split('\n').length
+      // by line and id: the document's own HTML may have the same id higher up
+      const found = new Map([...articleEl.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((el) => [`${el.dataset.line} ${el.id}`, el]))
+      headingEls = headings.flatMap(({ line, id }) => {
+        const el = found.get(`${line} ${id}`)
+        return el ? [{ id, el }] : []
+      })
       return headings
     },
 
@@ -88,14 +102,43 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       return target?.line === Infinity
     },
 
+    // the view follows a line of the source (the end too), not a jump or the user's scrolling
+    isHeldToLine() {
+      dropTargetIfScrolled()
+      return Number.isFinite(target?.line)
+    },
+
+    // the last of the document is in view, and not only because all of it is
+    isAtEnd: () => paneEl.scrollTop > 0 && paneEl.scrollTop + paneEl.clientHeight >= paneEl.scrollHeight - 2,
+
+    // The last heading at or above the top of the view, slack in pixels. This runs on every scroll,
+    // so only the few headings of a binary search are measured.
+    headingAtTop(slack) {
+      const limit = paneEl.getBoundingClientRect().top + slack
+      let low = 0
+      let high = headingEls.length   // the first one below the limit
+      while (low < high) {
+        const mid = (low + high) >> 1
+        let box = headingEls[mid].el
+        while (!box.checkVisibility()) box = box.parentElement   // in a closed <details>: where that one is
+        if (box.getBoundingClientRect().top <= limit) low = mid + 1
+        else high = mid
+      }
+      let i = Math.max(low - 1, 0)
+      while (i > 0 && !headingEls[i].el.checkVisibility()) i--
+      return headingEls[i]?.id ?? null
+    },
+
     scrollToLine(line) { setTarget({ line }) },
+
+    // Both jumps return the id of the heading they went to, if it is one of the list.
+    scrollToHeading(id) {
+      return jumpTo(headingEls.find((h) => h.id === id)?.el)
+    },
 
     scrollToId(id) {
       const name = `"${CSS.escape(id)}"`
-      const el = articleEl.querySelector(`[id=${name}], a[name=${name}]`)
-      if (!el) return
-      unfold(el)
-      setTarget({ el })
+      return jumpTo(articleEl.querySelector(`[id=${name}], a[name=${name}]`))
     },
 
     // Scrolls only as far as needed to show the range: a match of the search.

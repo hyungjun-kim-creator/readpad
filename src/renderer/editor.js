@@ -1,7 +1,7 @@
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxHighlighting } from '@codemirror/language'
-import { openSearchPanel } from '@codemirror/search'
+import { getSearchQuery, openSearchPanel, SearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
 import { EditorState, Prec } from '@codemirror/state'
 import { keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
@@ -65,10 +65,17 @@ export function createEditor(parent, { onChange, onScroll }) {
     return { first, count: doc.lineAt(block.to).number - first, top, height: padding + block.bottom - top }
   }
 
-  function getTopLine() {
-    const { first, count, top, height } = areaOf(view.lineBlockAtHeight(scrollDOM.scrollTop - view.documentPadding.top))
-    return first + count * Math.min((scrollDOM.scrollTop - top) / height, 1)
+  // slack in pixels: positions are rounded to them
+  function getTopLine(slack = 0) {
+    const y = scrollDOM.scrollTop + slack
+    const { first, count, top, height } = areaOf(view.lineBlockAtHeight(y - view.documentPadding.top))
+    return first + count * Math.min((y - top) / height, 1)
   }
+
+  // the last line is in view
+  const isAtEnd = () => scrollDOM.scrollTop + scrollDOM.clientHeight >= scrollDOM.scrollHeight - view.documentPadding.bottom
+  const panelField = (selector) => view.dom.querySelector(`.cm-search ${selector}`)
+  const panel = () => view.dom.querySelector('.cm-search')
 
   function offsetOf(line) {
     const { doc } = view.state
@@ -129,8 +136,9 @@ export function createEditor(parent, { onChange, onScroll }) {
       view.dispatch({ selection: { anchor } })
     },
 
-    // the last line is in view
-    isAtEnd: () => scrollDOM.scrollTop + scrollDOM.clientHeight >= scrollDOM.scrollHeight - view.documentPadding.bottom,
+    isAtEnd,
+    // and not only because all of the text is
+    isScrolledToEnd: () => scrollDOM.scrollTop > 0 && isAtEnd(),
     focus: () => view.focus(),
     undo: () => undo(view),
     redo: () => redo(view),
@@ -139,7 +147,43 @@ export function createEditor(parent, { onChange, onScroll }) {
     openSearch: () => openSearchPanel(view),
     openReplace() {
       openSearchPanel(view)
-      view.dom.querySelector('.cm-search [name=replace]').select()
+      panelField('[name=replace]').select()
+    },
+
+    // The search panel is part of the state, and a reloaded text comes with a new one.
+    saveSearch() {
+      if (!searchPanelOpen(view.state)) return null
+      const el = document.activeElement
+      return {
+        // from the fields: what is typed there may not have reached the state yet
+        query: new SearchQuery({
+          ...getSearchQuery(view.state),
+          search: panelField('input[name=search]').value,
+          replace: panelField('input[name=replace]').value,
+        }),
+        focus: panel().contains(el) && {
+          selector: `${el.tagName}[name=${el.name}]`, start: el.selectionStart, end: el.selectionEnd,
+        },
+      }
+    },
+
+    restoreSearch({ query, focus }) {
+      const held = document.activeElement
+      openSearchPanel(view)   // takes the focus
+      view.dispatch({ effects: setSearchQuery.of(query) })
+      if (focus) {
+        const el = panelField(focus.selector)
+        el.focus()
+        if (focus.start != null) el.setSelectionRange(focus.start, focus.end)   // a button has none
+      } else if (held === document.body) document.activeElement.blur()
+      else held.focus()
+    },
+
+    // false: there is no search panel
+    focusSearch() {
+      const field = panelField('[name=search]')
+      field?.focus()
+      return !!field
     },
   }
 }

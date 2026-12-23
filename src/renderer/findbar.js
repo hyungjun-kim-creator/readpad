@@ -94,6 +94,8 @@ export function createFindbar(el, root, { reveal, onClose }) {
       find()
     },
     close,
+    // another document: its current match is not the one with the same number
+    forget() { index = -1 },
     // after the preview was drawn anew
     refresh() {
       if (!el.hidden) search(true)

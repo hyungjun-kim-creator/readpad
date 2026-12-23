@@ -44,7 +44,7 @@ export function createToc(el, { onJump }) {
       // nothing scrolls while the panel is hidden: then it is done again when it shows
       current = el.hidden ? null : id
       el.querySelector('[aria-current]')?.removeAttribute('aria-current')
-      const link = [...el.querySelectorAll('a')].find((a) => a.dataset.id === id)
+      const link = el.querySelector(`a[data-id="${CSS.escape(id ?? '')}"]`)
       if (!link) return
       link.setAttribute('aria-current', 'true')
       link.scrollIntoView({ block: 'nearest' })

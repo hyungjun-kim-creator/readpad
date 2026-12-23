@@ -325,6 +325,8 @@ body > #findbar:not([hidden]) {
   justify-content: flex-end;
   align-items: center;
   gap: 6px;
+  box-sizing: border-box;
+  height: 36px;
   padding: 4px 8px;
   background: var(--bg-bar);
   border-top: 1px solid var(--border);
@@ -351,6 +353,9 @@ body > #findbar:not([hidden]) {
     white-space: nowrap;
   }
 }
+
+/* the message goes above the find bar, not over its field */
+body > #findbar:not([hidden]) + #statusbar { bottom: 36px; }
 
 body > #workspace ::highlight(find) { background-color: var(--found); }
 body > #workspace ::highlight(find-current) { background-color: var(--accent); color: var(--on-accent); }

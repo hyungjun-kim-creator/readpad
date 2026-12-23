@@ -10,6 +10,7 @@ import { createTabStore, isDirty, tabTitles } from './tabs.js'
 import { activeHeading, createToc } from './toc.js'
 
 const { api } = window
+const SLACK = 2   // pixels: a heading at the very top counts, though positions are rounded
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
 const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, findbarEl, statusbarEl] =
@@ -18,10 +19,10 @@ const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl
 
 const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
-const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: scrollEditor })
-const toc = createToc(tocEl, { onJump: (heading) => goToId(heading.id) })
+const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: previewScrolled })
+const toc = createToc(tocEl, { onJump: (heading) => jumped(preview.scrollToHeading(heading.id)) })
 const findbar = createFindbar(findbarEl, previewEl, { reveal: preview.showRange, onClose: () => shownTab && focusDocument() })
-const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scrollPreview })
+const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: editorScrolled })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 const menubar = createMenubar(menubarEl, switchEl, {
   menus: MENUS,
@@ -43,7 +44,9 @@ for (const { label, accel } of MENUS.flatMap((menu) => menu.items)) {
 helpEl.addEventListener('close', () => {
   const el = document.activeElement
   // at this moment it can still be on the button of the closed dialog
-  if (shownTab && (el === document.body || helpEl.contains(el))) focusDocument()
+  if (!shownTab || !(el === document.body || helpEl.contains(el))) return
+  // a search field that had the focus is gone after a reload: typing must not move on to the text
+  if (!(shownTab.mode === 'edit' && editor.focusSearch())) focusDocument()
 })
 
 let shownTab = null
@@ -54,6 +57,7 @@ let painted = false
 let redrawTimer = null
 let statusTimer
 let headings = []      // of the document in the preview
+let chosen = null      // the heading jumped to: the current one until the user scrolls
 let tocVisible = true
 let zooming = Promise.resolve()
 
@@ -134,7 +138,7 @@ function zoom(next) {
     if (Math.abs((await api.getSettings()).zoom - from) < 0.001) return
     await resized
     if (tab && tab === shownTab) restore(at)
-  })
+  }).catch((error) => console.error('zoom failed:', error))   // or no later step would run
 }
 
 async function followLink(link, href) {
@@ -147,8 +151,23 @@ async function followLink(link, href) {
 }
 
 function goToId(id) {
-  preview.scrollToId(id)
+  jumped(preview.scrollToId(id))
+}
+
+function jumped(id) {
+  chosen = id
   scrollEditor()
+}
+
+// both are called for the user's scrolling only
+function previewScrolled() {
+  chosen = null
+  scrollEditor()
+}
+
+function editorScrolled() {
+  chosen = null
+  scrollPreview()
 }
 
 function refresh() {
@@ -173,25 +192,38 @@ function lineInView() {
   return shownTab.mode === 'edit' && preview.isSentToEnd() ? editor.getTopLine() : preview.getTopLine()
 }
 
-// What a change of the text width, which wraps the lines anew, has to bring back.
+// What a change of the text width, which wraps the lines anew, has to bring back. Each side keeps
+// its own place, as they do not always show the same lines. An end stays an end, unless all is in view.
 function position() {
   if (!shownTab) return null
-  const line = lineInView()
-  // a short document is at its end and at its top at once: then the top counts
-  return { line, end: preview.isSentToEnd() && line > 0 }
+  return {
+    preview: preview.isSentToEnd() && preview.isAtEnd() ? Infinity : preview.getTopLine(),
+    editor: shownTab.mode === 'edit' ? (editor.isScrolledToEnd() ? Infinity : editor.getTopLine()) : null,
+  }
 }
 
 function restore(at) {
   if (!at) return
-  const line = at.end ? Infinity : at.line
-  if (shownTab.mode === 'edit') editor.scrollToLine(line)
-  preview.scrollToLine(line)
+  if (shownTab.mode === 'edit' && at.editor !== null) editor.scrollToLine(at.editor)
+  preview.scrollToLine(at.preview)
   markHeading()
 }
 
 function markHeading() {
-  // half a line: a heading at the very top counts, though positions are rounded to pixels
-  if (shownTab) toc.setActive(activeHeading(headings, lineInView() + 0.5))
+  if (shownTab && headings.length) toc.setActive(currentHeading())
+}
+
+function currentHeading() {
+  if (headings.some((h) => h.id === chosen)) return chosen
+  const editing = shownTab.mode === 'edit'
+  // A preview that only follows a line of the source can be at its end early, being the shorter one.
+  const atEnd = editing
+    ? editor.isScrolledToEnd() || (preview.isAtEnd() && !preview.isHeldToLine())
+    : preview.isAtEnd()
+  if (atEnd) return headings.at(-1).id
+  // in edit mode the editor leads while the preview follows it
+  if (editing && (preview.isHeldToLine() || preview.isSentToEnd())) return activeHeading(headings, editor.getTopLine(SLACK))
+  return preview.headingAtTop(SLACK)
 }
 
 function rememberView(tab) {
@@ -203,12 +235,17 @@ function rememberView(tab) {
 // The store has replaced the text and dropped the editor state.
 function showReloaded() {
   const { activeElement } = document
-  const inDocument = previewPaneEl.contains(activeElement) || editorPaneEl.contains(activeElement)
+  const inDocument = previewPaneEl.contains(activeElement) || !!activeElement?.closest('.cm-content')
+  const inToc = tocEl.contains(activeElement)
+  const search = shownTab.mode === 'edit' ? editor.saveSearch() : null
   const atEnd = preview.isSentToEnd()
   shownTab.topLine = lineInView()
   shownText = shownTab.text
   drawPreview()
+  // The focused item went with its heading: to the preview, where typing changes nothing.
+  if (inToc && document.activeElement === document.body) previewPaneEl.focus()
   showMode(inDocument)
+  if (search) editor.restoreSearch(search)
   if (atEnd) scrollPreview()
 }
 
@@ -217,6 +254,8 @@ function showTab(tab) {
   if (leftTab) rememberView(leftTab)
   shownTab = tab
   shownText = tab?.text
+  chosen = null
+  findbar.forget()
   drawPreview()
   if (!tab) {
     workspaceEl.dataset.mode = 'empty'
@@ -257,11 +296,16 @@ function focusDocument() {
 
 // For the menus, which are about to take the focus from el: returns what gives it back.
 function keepFocus(el) {
-  const wasTab = tabstripEl.contains(el)   // asked now: a detached element is in neither place
+  // asked now: a detached element is in none of these places
+  const wasTab = tabstripEl.contains(el)
+  const wasToc = tocEl.contains(el)
+  const wasField = editorPaneEl.contains(el) && el.name   // of the editor's search panel
   return () => {
     if (!el.isConnected) {
       // the tab strip and the preview are drawn anew when a document changes
       if (wasTab) tabstripEl.querySelector('[aria-selected=true]')?.focus()
+      else if (wasToc) previewPaneEl.focus()
+      else if (wasField) editorPaneEl.querySelector(`${el.tagName}[name=${el.name}]`)?.focus()
       else if (shownTab) focusDocument()
     } else if (editorPaneEl.contains(el) && el.matches('.cm-content')) editor.focus()
     else el.focus({ preventScroll: true })
