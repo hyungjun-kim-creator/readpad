@@ -8,6 +8,7 @@ import { addRecent, DEFAULTS, loadSettings, saveSettings } from './settings.js'
 
 const FILTERS = [{ name: 'Markdown 문서', extensions: ['md', 'markdown'] }]
 const NO_ACCESS = '파일이 읽기 전용이거나 접근 권한이 없습니다.'
+const DAMAGED = '\n디스크의 파일이 손상되었을 수 있습니다. 다른 이름으로 저장해 주세요.'
 const REASONS = {
   EPERM: NO_ACCESS,
   EACCES: NO_ACCESS,
@@ -86,6 +87,46 @@ function openLinked(fromPath, relPath) {
   return target ? readDoc(target) : { error: 'not-allowed', path: relPath }
 }
 
+function overwrite(fd, bytes) {
+  for (let at = 0; at < bytes.length;) at += fs.writeSync(fd, bytes, at, bytes.length - at, at)
+  fs.ftruncateSync(fd, bytes.length)
+}
+
+// In place: a temporary file that takes the name of the old one would drop its permissions and links.
+// A failure leaves the disk as it was. If not even that is possible, the error is marked as damaged.
+function writeFile(p, bytes) {
+  let fd
+  try {
+    fd = fs.openSync(p, 'r+')   // 'w' would empty the file first, and is refused for hidden files
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e
+    createFile(p, bytes)
+    return
+  }
+  try {
+    const old = fs.readFileSync(fd)
+    if (bytes.length > old.length) fs.ftruncateSync(fd, bytes.length)   // a full disk fails here, before anything is written
+    try {
+      overwrite(fd, bytes)
+    } catch (e) {
+      try { overwrite(fd, old) } catch { e.damaged = true }
+      throw e
+    }
+  } finally {
+    fs.closeSync(fd)
+  }
+}
+
+function createFile(p, bytes) {
+  try {
+    fs.writeFileSync(p, bytes, { flag: 'wx' })
+  } catch (e) {
+    // EEXIST: someone else has just made it
+    if (e.code !== 'EEXIST') try { fs.rmSync(p, { force: true }) } catch { e.damaged = true }
+    throw e
+  }
+}
+
 function save(p, text, info) {
   if (!isString(p) || !allowList.isAllowed(p)) return { ok: false, message: '이 위치에는 저장할 수 없습니다.' }
   if (!isString(text) || !['\r\n', '\n'].includes(info?.eol)) return { ok: false, message: '잘못된 저장 요청입니다.' }
@@ -95,9 +136,9 @@ function save(p, text, info) {
   let bytes
   try {
     bytes = encodeFile(text, info)
-    fs.writeFileSync(p, bytes)
+    writeFile(p, bytes)
   } catch (e) {
-    return { ok: false, message: reason(e) }
+    return { ok: false, message: reason(e) + (e.damaged ? DAMAGED : '') }
   }
   watcher.watch(p, bytes)   // not update(): that ignores a path which is not watched yet
   updateSettings(addRecent(settings, p))

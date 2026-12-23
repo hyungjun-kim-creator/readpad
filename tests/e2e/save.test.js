@@ -38,6 +38,23 @@ async function start(files, open = Object.keys(files)) {
   return v
 }
 
+// The given calls of one fs function fail in main, counted from 1; a write gets half of its bytes to the disk before.
+// Returns what undoes it and tells how often the function was called.
+async function breakFs(app, name, failing) {
+  await app.evaluate((_, [name, failing]) => {
+    const fs = process.getBuiltinModule('node:fs')
+    const real = fs[name]
+    let calls = 0
+    fs[name] = (...args) => {
+      if (!failing.includes(++calls)) return real(...args)
+      if (name === 'writeSync') real(args[0], args[1], args[2], Math.ceil(args[3] / 2), args[4])
+      throw Object.assign(new Error('simulated'), { code: 'ENOSPC' })
+    }
+    globalThis.__mendFs = () => { fs[name] = real; return calls }
+  }, [name, failing])
+  return () => app.evaluate(() => globalThis.__mendFs())
+}
+
 const question = (title) => `"${title}"의 변경 내용을 저장할까요?`
 
 test('저장하면 줄바꿈이 보존되고 표시가 사라진다', async () => {
@@ -178,6 +195,114 @@ test('읽기 전용 파일 저장 실패는 알리고 내용을 지킨다', asyn
   expect(await titles()).toEqual(['a.md ●'])
   expect(await source()).toBe('가X')
   expect(disk('a.md')).toBe('가')
+  await close()
+})
+
+// the text of the tab is replaced by one that is shorter, as long, longer, or empty
+for (const [what, text] of [['짧은', '새 글'], ['같은 길이의', '0123456\n가나다\nABCD'], ['긴', '긴 글\n'.repeat(40)], ['빈', '']]) {
+  const old = '원래 내용\r\n한 줄\r\n'   // 24 bytes
+  const wanted = text.replaceAll('\n', '\r\n')
+  const begin = async () => {
+    const s = await start({ 'a.md': old })
+    await s.edit('')
+    await s.page.keyboard.press('Control+a')
+    await s.page.keyboard.press('Delete')
+    await s.page.keyboard.type(text)
+    await expect.poll(s.titles).toEqual(['a.md ●'])
+    return s
+  }
+
+  test(`${what} 글도 그대로 저장되고 밖의 변경으로 알리지 않는다`, async () => {
+    const { app, page, titles, answer, asked, pause, bytes, close } = await begin()
+    await answer({})
+    // a write may take fewer bytes than it is given
+    await app.evaluate(() => {
+      const fs = process.getBuiltinModule('node:fs')
+      const { writeSync } = fs
+      fs.writeSync = (fd, data, offset, length, position) => writeSync(fd, data, offset, Math.min(length, 5), position)
+    })
+    await page.evaluate(() => { window.__events = []; window.api.onFileEvent((e) => window.__events.push(e)) })
+    await page.keyboard.press('Control+s')
+    await expect.poll(titles).toEqual(['a.md'])
+    expect(bytes('a.md').toString()).toBe(wanted)
+    await pause()
+    expect(await page.evaluate(() => window.__events)).toEqual([])
+    expect(await asked()).toEqual([])
+    await close()
+  })
+
+  test(`${what} 글을 쓰다 실패하면 파일은 원래대로이고 바깥 변경으로 묻지 않는다`, async () => {
+    const { app, page, titles, answer, asked, waitForDialogs, pause, bytes, disk, close } = await begin()
+    // of the length, too: reserving the room and cutting off the rest. Empty text writes nothing.
+    for (const name of text ? ['writeSync', 'ftruncateSync'] : ['ftruncateSync']) {
+      await answer({ ask: ['확인'] })
+      const mend = await breakFs(app, name, [1])
+      await page.keyboard.press('Control+s')
+      await waitForDialogs(1)
+      await pause()
+      expect(await mend(), name).toBeGreaterThan(0)
+      expect((await dialogCalls(app))[0].options).toMatchObject({ message: '저장하지 못했습니다.', detail: '디스크에 남은 공간이 없습니다.' })
+      expect(await asked()).toHaveLength(1)
+      expect(disk('a.md'), name).toBe(old)
+      expect(await titles()).toEqual(['a.md ●'])
+    }
+    // nothing stands in the way of the next save
+    await answer({})
+    await page.keyboard.press('Control+s')
+    await expect.poll(titles).toEqual(['a.md'])
+    expect(bytes('a.md').toString()).toBe(wanted)
+    expect(await asked()).toEqual([])
+    await close()
+  })
+}
+
+test('원래 내용도 되돌리지 못하면 그렇게 알린다', async () => {
+  const { app, page, titles, source, edit, answer, waitForDialogs, close } = await start({ 'a.md': '가나다라' })
+  await edit('X')
+  await answer({ ask: ['확인', '내 편집 유지'] })
+  const mend = await breakFs(app, 'writeSync', [1, 2])
+  await page.keyboard.press('Control+s')
+  await waitForDialogs(2)   // the file really is another one now, so that is asked as well
+  await mend()
+  const [failed, conflict] = (await dialogCalls(app)).map((c) => c.options)
+  expect(failed.detail).toBe('디스크에 남은 공간이 없습니다.\n디스크의 파일이 손상되었을 수 있습니다. 다른 이름으로 저장해 주세요.')
+  expect(conflict.message).toBe('"a.md"이(가) 다른 프로그램에서 변경되었습니다.')
+  expect(await titles()).toEqual(['a.md ●'])
+  expect(await source()).toBe('가나다라X')
+  await close()
+})
+
+test('없던 파일을 쓰다 실패하면 반쪽 파일을 남기지 않는다', async () => {
+  const { app, page, path, dir, titles, source, answer, asked, waitForDialogs, pause, disk, close } = await start({ 'a.md': '가나다라' })
+  fs.unlinkSync(path('a.md'))
+  await expect.poll(titles).toEqual(['a.md ●'])
+  await page.keyboard.press('Control+e')
+  await answer({ ask: ['확인'] })
+  const mend = await breakFs(app, 'writeSync', [1])
+  await page.keyboard.press('Control+s')
+  await waitForDialogs(1)
+  await pause()
+  expect(await mend()).toBe(1)
+  expect(await asked()).toEqual(['저장하지 못했습니다.'])
+  expect(fs.readdirSync(dir)).toEqual([])
+  expect(await titles()).toEqual(['a.md ●'])
+  expect(await source()).toBe('가나다라')
+  await page.keyboard.press('Control+s')
+  await expect.poll(titles).toEqual(['a.md'])
+  expect(disk('a.md')).toBe('가나다라')
+  await close()
+})
+
+test('숨긴 파일도 저장되고 계속 숨겨져 있다', async () => {
+  const { page, path, titles, edit, answer, asked, disk, close } = await start({ 'a.md': '가' })
+  spawnSync('attrib', ['+h', path('a.md')])
+  await edit('X')
+  await answer({ ask: ['확인'] })
+  await page.keyboard.press('Control+s')
+  await expect.poll(titles).toEqual(['a.md'])
+  expect(await asked()).toEqual([])
+  expect(disk('a.md')).toBe('가X')
+  expect(spawnSync('attrib', [path('a.md')]).stdout.toString()).toMatch(/^A?\s+H\s/)
   await close()
 })
 
