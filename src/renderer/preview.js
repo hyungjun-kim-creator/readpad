@@ -22,6 +22,11 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     return [...points, { line: lineCount, top: paneEl.scrollHeight }]
   }
 
+  // a closed <details> around el would keep it out of sight
+  function unfold(el) {
+    for (let box = el.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
+  }
+
   function setTarget(next) {
     target = next
     // the browser's own correction would hold on to whatever is at the top now
@@ -88,7 +93,27 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     scrollToId(id) {
       const name = `"${CSS.escape(id)}"`
       const el = articleEl.querySelector(`[id=${name}], a[name=${name}]`)
-      if (el) setTarget({ el })
+      if (!el) return
+      unfold(el)
+      setTarget({ el })
+    },
+
+    // Scrolls only as far as needed to show the range: a match of the search.
+    showRange(range) {
+      const start = range.startContainer.parentElement
+      if (!start.checkVisibility()) unfold(start)
+      // wide code and tables scroll sideways by themselves
+      for (let el = start; el !== paneEl; el = el.parentElement) {
+        if (el.scrollWidth <= el.clientWidth) continue
+        const box = el.getBoundingClientRect()
+        const { left, right } = range.getBoundingClientRect()
+        if (left < box.left || right > box.right) el.scrollLeft += left - box.left - el.clientWidth / 2
+      }
+      const pane = paneEl.getBoundingClientRect()
+      const { top, bottom } = range.getBoundingClientRect()
+      if (top >= pane.top && bottom <= pane.bottom) return
+      setTarget(null)
+      paneEl.scrollTop += top - pane.top - paneEl.clientHeight / 3
     },
   }
 }

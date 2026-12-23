@@ -2,21 +2,25 @@ import './styles.css'
 import { isEnabled, matchAccelerator, MENUS } from './commands.js'
 import { createEditor } from './editor.js'
 import { createFiles } from './files.js'
+import { createFindbar } from './findbar.js'
 import { createMenubar } from './menubar.js'
 import { createPreview } from './preview.js'
 import { createTabStrip } from './tabstrip.js'
 import { createTabStore, isDirty, tabTitles } from './tabs.js'
+import { activeHeading, createToc } from './toc.js'
 
 const { api } = window
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
-const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, statusbarEl] =
-  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'statusbar']
+const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, findbarEl, statusbarEl] =
+  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'toc', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'findbar', 'statusbar']
     .map((id) => document.getElementById(id))
 
 const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
 const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: scrollEditor })
+const toc = createToc(tocEl, { onJump: (heading) => goToId(heading.id) })
+const findbar = createFindbar(findbarEl, previewEl, { reveal: preview.showRange, onClose: () => shownTab && focusDocument() })
 const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scrollPreview })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 const menubar = createMenubar(menubarEl, switchEl, {
@@ -49,6 +53,9 @@ let reportedDirty = false
 let painted = false
 let redrawTimer = null
 let statusTimer
+let headings = []      // of the document in the preview
+let tocVisible = true
+let zooming = Promise.resolve()
 
 const commands = {
   'file.new': files.newFile,
@@ -67,6 +74,12 @@ const commands = {
   'edit.cut': () => api.edit('cut'),
   'edit.copy': () => api.edit('copy'),
   'edit.paste': () => api.edit('paste'),
+  'edit.find': () => (store.active.mode === 'edit' ? editor.openSearch() : findbar.open()),
+  'edit.replace': () => editor.openReplace(),
+  'view.toggleToc': toggleToc,
+  'view.zoomIn': () => zoom((factor) => factor * 1.1),
+  'view.zoomOut': () => zoom((factor) => factor / 1.1),
+  'view.zoomReset': () => zoom(() => 1),
   'help.shortcuts': () => helpEl.showModal(),
   'help.about': async () => files.tell(`mdfile ${(await api.appInfo()).version}`),
 }
@@ -81,6 +94,7 @@ function getContext() {
     untitled: !!tab && tab.path === null,
     canUndo: editing && editor.canUndo(),
     canRedo: editing && editor.canRedo(),
+    tocVisible,
   }
 }
 
@@ -92,6 +106,35 @@ function showStatus(text) {
   statusbarEl.textContent = text
   clearTimeout(statusTimer)
   statusTimer = setTimeout(() => { statusbarEl.textContent = '' }, 8000)
+}
+
+function showToc(visible) {
+  tocVisible = visible
+  tocEl.hidden = !visible
+}
+
+function toggleToc() {
+  const at = position()
+  const hadFocus = tocEl.contains(document.activeElement)
+  showToc(!tocVisible)
+  restore(at)
+  if (hadFocus && !tocVisible) focusDocument()
+  api.patchSettings({ tocVisible })
+}
+
+// One step at a time: main holds the real factor, and the next step starts from what it has made of the last.
+function zoom(next) {
+  zooming = zooming.then(async () => {
+    const { zoom: from } = await api.getSettings()
+    const tab = shownTab
+    const at = position()
+    const resized = new Promise((resolve) => window.addEventListener('resize', resolve, { once: true }))
+    api.setZoom(next(from))
+    // at a limit nothing is laid out anew
+    if (Math.abs((await api.getSettings()).zoom - from) < 0.001) return
+    await resized
+    if (tab && tab === shownTab) restore(at)
+  })
 }
 
 async function followLink(link, href) {
@@ -130,6 +173,27 @@ function lineInView() {
   return shownTab.mode === 'edit' && preview.isSentToEnd() ? editor.getTopLine() : preview.getTopLine()
 }
 
+// What a change of the text width, which wraps the lines anew, has to bring back.
+function position() {
+  if (!shownTab) return null
+  const line = lineInView()
+  // a short document is at its end and at its top at once: then the top counts
+  return { line, end: preview.isSentToEnd() && line > 0 }
+}
+
+function restore(at) {
+  if (!at) return
+  const line = at.end ? Infinity : at.line
+  if (shownTab.mode === 'edit') editor.scrollToLine(line)
+  preview.scrollToLine(line)
+  markHeading()
+}
+
+function markHeading() {
+  // half a line: a heading at the very top counts, though positions are rounded to pixels
+  if (shownTab) toc.setActive(activeHeading(headings, lineInView() + 0.5))
+}
+
 function rememberView(tab) {
   tab.endLine = lineInView()
   tab.topLine = preview.isSentToEnd() ? Infinity : tab.endLine
@@ -139,7 +203,7 @@ function rememberView(tab) {
 // The store has replaced the text and dropped the editor state.
 function showReloaded() {
   const { activeElement } = document
-  const inDocument = previewPaneEl.contains(activeElement) || !!activeElement?.closest('.cm-content')
+  const inDocument = previewPaneEl.contains(activeElement) || editorPaneEl.contains(activeElement)
   const atEnd = preview.isSentToEnd()
   shownTab.topLine = lineInView()
   shownText = shownTab.text
@@ -156,6 +220,7 @@ function showTab(tab) {
   drawPreview()
   if (!tab) {
     workspaceEl.dataset.mode = 'empty'
+    findbar.close()
     if (leftTab) emptyOpenEl.focus()   // what had the focus is gone
     return
   }
@@ -168,6 +233,7 @@ function showTab(tab) {
 
 function showMode(takeFocus = !tabstripEl.contains(document.activeElement)) {
   const { mode, text, topLine } = shownTab
+  const held = document.activeElement
   workspaceEl.dataset.mode = mode
   if (mode === 'edit') {
     const isNew = !shownTab.editorState
@@ -176,7 +242,12 @@ function showMode(takeFocus = !tabstripEl.contains(document.activeElement)) {
     if (isNew) editor.bringCursorIntoView()
   }
   preview.scrollToLine(topLine)
+  markHeading()
+  if (mode === 'edit') findbar.close()
+  else findbar.refresh()
   if (takeFocus) focusDocument()
+  // a search panel of the editor grabs the focus when it is drawn again
+  else if (editorPaneEl.contains(document.activeElement)) held.focus()
 }
 
 function focusDocument() {
@@ -211,13 +282,16 @@ function drawPreview() {
   clearTimeout(redrawTimer)
   redrawTimer = null
   drawnPath = shownTab?.path ?? null
-  preview.render(shownTab?.text ?? '', drawnPath)
+  headings = preview.render(shownTab?.text ?? '', drawnPath)
+  toc.update(headings)
 }
 
 function redraw() {
   const line = preview.isSentToEnd() ? Infinity : preview.getTopLine()
   drawPreview()
   preview.scrollToLine(line)
+  markHeading()
+  findbar.refresh()
 }
 
 function textEdited(text) {
@@ -230,12 +304,14 @@ function textEdited(text) {
 
 function scrollEditor() {
   if (shownTab?.mode === 'edit') editor.scrollToLine(preview.getTopLine())
+  markHeading()
 }
 
 function scrollPreview() {
   if (shownTab?.mode !== 'edit') return
   // The same text is taller in the preview: at the end, show its end, or what is typed there stays out of sight.
   preview.scrollToLine(editor.isAtEnd() ? Infinity : editor.getTopLine())
+  markHeading()
 }
 
 window.addEventListener('keydown', (event) => {
@@ -256,11 +332,15 @@ for (const type of ['dragover', 'drop']) {
 }
 
 emptyOpenEl.addEventListener('click', () => runCommand('file.open'))
+// a click on the message would take the focus from the document
+statusbarEl.addEventListener('mousedown', (event) => event.preventDefault())
 
 api.onOpenDoc((doc) => files.openDocs([doc]))
 api.onFileEvent(files.handleFileEvent)
 api.onWindowRestored(() => files.checkConflict(store.active))
 api.onCloseRequested(files.requestWindowClose)
+// Asked before ready(), so the answer is here before the first document and the panel does not vanish under the reader.
+api.getSettings().then((settings) => showToc(settings.tocVisible))
 api.ready()
 // Documents given on the command line arrive before this answer, so the empty screen does not flash first.
 api.getSettings().then(() => { if (!store.active) showTab(null) })

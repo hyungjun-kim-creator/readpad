@@ -1,0 +1,522 @@
+import fs from 'node:fs'
+import { expect, test } from 'vitest'
+import { launch } from './helpers.js'
+
+// '제목 N' is on line 4N (counted from 0)
+const long = Array.from({ length: 120 }, (_, i) => `## 제목 ${i}\n\n문단 ${i}\n`).join('\n')
+// the same, with paragraphs that wrap over several rows
+const wrapped = Array.from({ length: 60 }, (_, i) => `## 제목 ${i}\n\n${'긴 문단입니다. '.repeat(20 + (i % 7) * 10)}\n`).join('\n')
+
+async function start(files, open = Object.keys(files), userData) {
+  const s = await launch({ files, open, userData })
+  const { app, page } = s
+  const tabs = page.locator('#tabstrip [role=tab]')
+  const links = page.locator('#toc a')
+  const findbar = page.locator('#findbar')
+  const v = {
+    ...s,
+    tabs,
+    links,
+    findbar,
+    tab: (name) => tabs.filter({ hasText: name }),
+    toc: page.locator('#toc'),
+    link: (name) => page.locator('#toc').getByRole('link', { name, exact: true }),
+    current: () => page.locator('#toc a[aria-current=true]').allTextContents(),
+    input: findbar.locator('input'),
+    count: () => page.locator('.find-count').textContent(),
+    mode: () => page.locator('#workspace').getAttribute('data-mode'),
+    toggle: async (expected) => {
+      await page.keyboard.press('Control+e')
+      await expect.poll(v.mode).toBe(expected)
+    },
+    // what has the keyboard focus
+    focused: () => page.evaluate(() => {
+      const el = document.activeElement
+      if (el.matches('.cm-content')) return 'editor'
+      if (el.closest('#findbar')) return `findbar ${el.tagName}`
+      if (el.closest('.cm-search')) return `search ${el.name}`
+      if (el.closest('#toc')) return `toc ${el.textContent}`
+      if (el.matches('.tab')) return `tab ${el.textContent}`
+      return el.id || el.tagName
+    }),
+    source: () => page.locator('.cm-line').evaluateAll((els) => els.map((el) => el.textContent).join('\n')),
+    topLine: () => page.locator('.cm-scroller').evaluate((el) => {
+      const y = el.getBoundingClientRect().top + 2
+      const row = [...el.querySelectorAll('.cm-lineNumbers .cm-gutterElement')]
+        .find((g) => g.offsetHeight && g.getBoundingClientRect().bottom > y)
+      return Number(row.textContent) - 1
+    }),
+    scrollPreviewTo: (title) => page.getByRole('heading', { name: title, exact: true }).evaluate((el) => {
+      const pane = document.getElementById('preview-pane')
+      pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top
+    }),
+    seen: (title) => page.locator('#preview').getByRole('heading', { name: title, exact: true }).evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const pane = document.getElementById('preview-pane').getBoundingClientRect()
+      return r.height > 0 && r.top >= pane.top - 2 && r.bottom <= pane.bottom
+    }),
+    zoom: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()),
+    highlighted: () => page.evaluate(() => [...CSS.highlights.get('find') ?? []]
+      .map((r) => (r.startContainer.isConnected ? r.toString() : 'gone'))),
+  }
+  await expect.poll(() => tabs.count()).toBe(open.length)
+  return v
+}
+
+const near = (actual, expected, by = 6) => expect(Math.abs(actual - expected), `${actual} should be ${expected}±${by}`).toBeLessThanOrEqual(by)
+const settle = async (page) => {
+  for (let i = 0; i < 4; i++) await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+}
+
+test('목차가 단계별로 나열된다', async () => {
+  const { links, close } = await start({ 'a.md': '# 큰\n## 중\n### 작\n' })
+  expect(await links.evaluateAll((els) => els.map((el) => el.dataset.level))).toEqual(['1', '2', '3'])
+  expect(await links.allTextContents()).toEqual(['큰', '중', '작'])
+  expect(await links.evaluateAll((els) => els.map((el) => el.dataset.id))).toEqual(['큰', '중', '작'])
+  // indented by level
+  const left = await links.evaluateAll((els) => els.map((el) => parseFloat(getComputedStyle(el).paddingLeft)))
+  expect(left[0]).toBeLessThan(left[1])
+  expect(left[1]).toBeLessThan(left[2])
+  await close()
+})
+
+test('목차를 누르면 그 위치로 간다 (뷰어)', async () => {
+  const { page, link, current, seen, focused, close } = await start({ 'long.md': long })
+  await link('제목 50').click()
+  await settle(page)
+  expect(await seen('제목 50')).toBe(true)
+  near(await page.getByRole('heading', { name: '제목 50', exact: true }).evaluate((el) =>
+    el.getBoundingClientRect().top - document.getElementById('preview-pane').getBoundingClientRect().top), 0)
+  await expect.poll(current).toEqual(['제목 50'])
+  expect(await focused()).toBe('preview-pane')
+  // the last one cannot reach the top, but it is the one that was chosen
+  await link('제목 119').click()
+  await expect.poll(current).toEqual(['제목 119'])
+  expect(await seen('제목 119')).toBe(true)
+  // by keyboard: the focus stays in the list
+  await link('제목 3').focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(current).toEqual(['제목 3'])
+  expect(await seen('제목 3')).toBe(true)
+  expect(await focused()).toBe('toc 제목 3')
+  await close()
+})
+
+test('접힌 곳 안의 제목도 목차로 갈 수 있다', async () => {
+  const { page, link, seen, close } = await start({ 'a.md': `${long}\n<details><summary>접음</summary>\n\n## 숨은\n\n</details>\n\n${long}` })
+  await link('숨은').click()
+  await settle(page)
+  expect(await seen('숨은')).toBe(true)
+  await close()
+})
+
+test('목차를 누르면 원문과 미리보기가 함께 간다 (편집)', async () => {
+  const { page, link, current, seen, topLine, toggle, focused, close } = await start({ 'long.md': long })
+  await toggle('edit')
+  await link('제목 50').click()
+  await settle(page)
+  near(await topLine(), 200)
+  expect(await seen('제목 50')).toBe(true)
+  await expect.poll(current).toEqual(['제목 50'])
+  expect(await focused()).toBe('editor')
+  await close()
+})
+
+test('스크롤하면 현재 항목이 바뀐다', async () => {
+  const { page, current, scrollPreviewTo, toggle, topLine, close } = await start({ 'long.md': long })
+  await expect.poll(current).toEqual(['제목 0'])
+  await scrollPreviewTo('제목 30')
+  await expect.poll(current).toEqual(['제목 30'])
+  // the item is brought into view in the list
+  const itemSeen = () => page.locator('#toc a[aria-current=true]').evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const box = document.getElementById('toc').getBoundingClientRect()
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1   // scrollTop snaps to whole pixels
+  })
+  expect(await itemSeen()).toBe(true)
+  // also when the place was left while the list was hidden
+  await page.keyboard.press('Control+Shift+O')
+  await scrollPreviewTo('제목 100')
+  await settle(page)
+  await page.keyboard.press('Control+Shift+O')
+  await expect.poll(current).toEqual(['제목 100'])
+  await expect.poll(itemSeen).toBe(true)
+  await scrollPreviewTo('제목 30')
+  await expect.poll(current).toEqual(['제목 30'])
+  // the editor's scroll counts in edit mode
+  await toggle('edit')
+  await expect.poll(current).toEqual(['제목 30'])
+  await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop += 80 * el.querySelector('.cm-line').getBoundingClientRect().height })
+  await expect.poll(async () => await current()).not.toEqual(['제목 30'])
+  await settle(page)
+  expect(await current()).toEqual([`제목 ${Math.floor((await topLine() + 0.5) / 4)}`])
+  await close()
+})
+
+test('제목이 없으면 안내를 보인다', async () => {
+  const { toc, close } = await start({ 'a.md': '본문뿐\n' })
+  expect(await toc.textContent()).toBe('제목이 없습니다')
+  expect(await toc.isVisible()).toBe(true)
+  await close()
+})
+
+test('편집 중에 목차가 갱신된다', async () => {
+  const { page, links, toggle, close } = await start({ 'a.md': '# 처음\n' })
+  await toggle('edit')
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('\n# 추가')
+  await expect.poll(() => links.allTextContents()).toEqual(['처음', '추가'])
+  await close()
+})
+
+test('목차는 탭을 따라 바뀐다', async () => {
+  const { tab, links, toc, close, page } = await start({ 'a.md': '# 가\n', 'b.md': '# 나\n' })
+  expect(await links.allTextContents()).toEqual(['나'])
+  await tab('a.md').click()
+  expect(await links.allTextContents()).toEqual(['가'])
+  await page.keyboard.press('Control+w')
+  await page.keyboard.press('Control+w')
+  await expect.poll(() => toc.isVisible()).toBe(false)
+  await close()
+})
+
+test('목차 켜고 끄기는 기억된다', async () => {
+  const first = await start({ 'a.md': '# 가\n' })
+  const { page, toc, userData, focused, close } = first
+  const checked = async () => {
+    await page.locator('#menubar > button', { hasText: '보기' }).click()
+    const value = await page.locator('#menubar [data-id="view.toggleToc"]').getAttribute('aria-checked')
+    await page.locator('#menubar > button', { hasText: '보기' }).click()
+    return value
+  }
+  expect(await toc.isVisible()).toBe(true)
+  expect(await checked()).toBe('true')
+  // hiding the list that has the focus gives it to the document
+  await page.locator('#toc a').focus()
+  await page.keyboard.press('Control+Shift+O')
+  expect(await toc.isVisible()).toBe(false)
+  expect(await focused()).toBe('preview-pane')
+  expect(await checked()).toBe('false')
+  await expect.poll(() => page.evaluate(async () => (await window.api.getSettings()).tocVisible)).toBe(false)
+  await close()
+
+  const again = await start({ 'a.md': '# 가\n' }, ['a.md'], userData)
+  expect(await again.toc.isVisible()).toBe(false)
+  await again.page.keyboard.press('Control+Shift+O')
+  expect(await again.toc.isVisible()).toBe(true)
+  await again.close()
+})
+
+test('뷰어에서 찾기', async () => {
+  const { page, findbar, input, count, focused, highlighted, close } = await start({ 'long.md': long })
+  expect(await findbar.isVisible()).toBe(false)
+  await page.keyboard.press('Control+f')
+  expect(await findbar.isVisible()).toBe(true)
+  expect(await focused()).toBe('findbar INPUT')
+  expect(await count()).toBe('0/0')
+  await page.keyboard.type('제목 1')
+  const n = await page.locator('#preview').evaluate((el) => el.textContent.split('제목 1').length - 1)
+  expect(n).toBe(31)
+  expect(await count()).toBe(`1/${n}`)
+  await page.keyboard.press('Enter')
+  expect(await count()).toBe(`2/${n}`)
+  await page.keyboard.press('Shift+Enter')
+  expect(await count()).toBe(`1/${n}`)
+  expect(await page.evaluate(() => CSS.highlights.has('find'))).toBe(true)
+  expect(await highlighted()).toEqual(Array(n).fill('제목 1'))
+  // the current one is brought into view, wrapping around at the ends
+  const currentSeen = () => page.evaluate(() => {
+    const [range] = CSS.highlights.get('find-current')
+    const r = range.getBoundingClientRect()
+    const pane = document.getElementById('preview-pane').getBoundingClientRect()
+    return r.top >= pane.top && r.bottom <= pane.bottom
+  })
+  await page.keyboard.press('Shift+Enter')
+  expect(await count()).toBe(`${n}/${n}`)
+  expect(await currentSeen()).toBe(true)
+  await findbar.getByRole('button', { name: '다음' }).click()
+  expect(await count()).toBe(`1/${n}`)
+  expect(await currentSeen()).toBe(true)
+  await findbar.getByRole('button', { name: '이전' }).click()
+  expect(await count()).toBe(`${n}/${n}`)
+  expect(await focused()).toBe('findbar INPUT')
+  await page.keyboard.press('Escape')
+  expect(await findbar.isVisible()).toBe(false)
+  expect(await page.evaluate(() => [CSS.highlights.has('find'), CSS.highlights.has('find-current')])).toEqual([false, false])
+  expect(await focused()).toBe('preview-pane')
+
+  // opened again: the old query, and the first match from what is in view
+  await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await settle(page)
+  await page.keyboard.press('Control+f')
+  expect(await input.inputValue()).toBe('제목 1')
+  expect(Number((await count()).split('/')[0])).toBeGreaterThan(20)
+  expect(await currentSeen()).toBe(true)
+  // Escape closes it from the document too
+  await page.locator('#preview').click()
+  await page.keyboard.press('Escape')
+  expect(await findbar.isVisible()).toBe(false)
+  await findbar.evaluate(() => {})
+  await page.keyboard.press('Control+f')
+  await findbar.getByRole('button', { name: '닫기' }).click()
+  expect(await findbar.isVisible()).toBe(false)
+  await close()
+})
+
+test('찾기는 접힌 곳을 펼치고 넓은 코드의 가로 위치도 맞춘다', async () => {
+  const { page, close } = await start({ 'a.md': `<details><summary>접음</summary>\n\n바늘\n\n</details>\n\n\`\`\`\n${'x'.repeat(600)} 실\n\`\`\`\n` })
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  expect(await page.locator('#preview details').getAttribute('open')).toBe('')
+  await page.locator('#findbar input').fill('실')
+  expect(await page.locator('#preview pre').evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
+  await close()
+})
+
+test('찾기 창이 열린 채 탭을 바꾸면 다시 찾고, 뷰어를 벗어나면 닫힌다', async () => {
+  const { page, tab, findbar, count, highlighted, toggle, close } =
+    await start({ 'b.md': '바늘\n', 'a.md': '바늘 바늘\n' })
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  expect(await count()).toBe('1/2')
+  await tab('b.md').click()
+  expect(await findbar.isVisible()).toBe(true)
+  expect(await count()).toBe('1/1')
+  expect(await highlighted()).toEqual(['바늘'])
+  await toggle('edit')
+  expect(await findbar.isVisible()).toBe(false)
+  expect(await page.evaluate(() => CSS.highlights.has('find'))).toBe(false)
+  await toggle('view')
+  expect(await findbar.isVisible()).toBe(false)
+  // a tab in edit mode closes it as well
+  await toggle('edit')
+  await tab('a.md').click()
+  await page.keyboard.press('Control+f')
+  await tab('b.md').click()
+  expect(await findbar.isVisible()).toBe(false)
+  // closing the last tab
+  await toggle('view')
+  await page.keyboard.press('Control+f')
+  await page.keyboard.press('Control+w')
+  await page.keyboard.press('Control+w')
+  await expect.poll(() => findbar.isVisible()).toBe(false)
+  expect(await page.evaluate(() => document.activeElement.id)).toBe('empty-open')
+  await close()
+})
+
+test('디스크에서 다시 불러와도 초점은 찾기 칸에 남고 다시 찾는다', async () => {
+  const { page, path, count, focused, highlighted, close } = await start({ 'a.md': '바늘 바늘\n' })
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  expect(await count()).toBe('1/2')
+  fs.writeFileSync(path('a.md'), '# 새\n\n바늘 바늘 바늘\n')
+  await expect.poll(count).toBe('1/3')
+  expect(await highlighted()).toEqual(['바늘', '바늘', '바늘'])
+  expect(await focused()).toBe('findbar INPUT')
+  await page.keyboard.type('!')
+  expect(await count()).toBe('0/0')
+  await close()
+})
+
+test('찾기 칸에서 친 글자와 단축키는 문서를 고치지 않는다', async () => {
+  const { page, tabs, source, toggle, input, close } = await start({ 'a.md': '가\n' })
+  await toggle('edit')
+  await page.keyboard.type('abc')
+  await toggle('view')
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('xy')
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Control+z')
+  for (const key of ['Control+y', 'Control+h', 'Control+a', 'Backspace', 'Enter', 'Control+z', 'Control+z', 'Control+z']) await page.keyboard.press(key)
+  await settle(page)
+  expect(await input.isVisible()).toBe(true)
+  expect(await tabs.allTextContents()).toEqual(['a.md ●'])
+  await toggle('edit')
+  expect(await source()).toBe('abc가\n')
+  await close()
+})
+
+test('편집 모드의 찾기와 바꾸기', async () => {
+  const { page, source, toggle, focused, close } = await start({ 'a.md': '가 가\n' })
+  await toggle('edit')
+  await page.keyboard.press('Control+f')
+  const search = page.locator('.cm-search')
+  expect(await search.isVisible()).toBe(true)
+  expect(await page.locator('#findbar').isVisible()).toBe(false)
+  expect(await focused()).toBe('search search')
+  expect(await search.locator('[name=search]').getAttribute('placeholder')).toBe('찾기')
+  expect(await search.locator('button[name=replaceAll]').textContent()).toBe('모두 바꾸기')
+  await page.keyboard.press('Escape')
+  expect(await search.count()).toBe(0)
+  await page.keyboard.press('Control+h')
+  expect(await focused()).toBe('search replace')
+  await page.keyboard.press('Control+f')
+  expect(await focused()).toBe('search search')
+  await page.keyboard.type('가')
+  await page.keyboard.press('Control+h')
+  expect(await focused()).toBe('search replace')
+  await page.keyboard.type('나')
+  await search.locator('button[name=replaceAll]').click()
+  await expect.poll(source).toBe('나 나\n')
+  await close()
+})
+
+test('원문 찾기 창이 열려 있어도 초점을 빼앗거나 잃지 않는다', async () => {
+  const { page, path, tab, source, toggle, focused, close } = await start({ 'b.md': '나\n', 'a.md': '가\n' })
+  await toggle('edit')
+  await page.keyboard.press('Control+f')
+  // arrows in the tab strip go on past the tab whose search panel is drawn again
+  await tab('a.md').focus()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowRight')
+  expect(await focused()).toBe('tab a.md')
+  // a reload drops the panel: the focus goes into the text
+  await page.locator('.cm-search [name=search]').focus()
+  fs.writeFileSync(path('a.md'), '밖\n')
+  await expect.poll(source).toBe('밖\n')
+  await expect.poll(focused).toBe('editor')
+  await close()
+})
+
+test('목차, 상태 줄, 찾기 창의 빈 곳을 눌러도 초점은 그대로', async () => {
+  const { page, toc, findbar, toggle, focused, source, close } = await start({ 'a.md': '# 가\n\n[기타](mailto:a@b.c)\n' })
+  await page.locator('#preview').getByRole('link', { name: '기타' }).click()
+  const status = page.locator('body > #statusbar')
+  await expect.poll(() => status.textContent()).toContain('열 수 없는 링크')
+  await page.locator('#preview-pane').focus()
+  const emptyToc = async () => toc.click({ position: { x: 100, y: (await toc.boundingBox()).height - 100 } })
+  for (const click of [emptyToc, () => status.click()]) {
+    await click()
+    expect(await focused()).toBe('preview-pane')
+  }
+  await page.keyboard.press('Control+f')
+  for (const click of [emptyToc, () => status.click(), () => findbar.click({ position: { x: 300, y: 10 } }), () => page.locator('.find-count').click()]) {
+    await click()
+    expect(await focused()).toBe('findbar INPUT')
+  }
+  await toggle('edit')
+  await emptyToc()
+  await status.click()
+  await page.locator('#toc a').click()
+  expect(await focused()).toBe('editor')
+  await page.keyboard.type('Q')
+  expect((await source()).split('Q')).toHaveLength(2)
+  await close()
+})
+
+test('확대와 축소는 기억된다', async () => {
+  const first = await start({ 'a.md': '가\n' })
+  const { page, zoom, userData, close } = first
+  const press = async (key, expected) => {
+    await page.keyboard.press(key)
+    await expect.poll(zoom).toBeCloseTo(expected, 2)
+  }
+  await press('Control+=', 1.1)
+  await press('Control+0', 1)
+  await press('Control+-', 0.909)
+  await expect.poll(() => page.evaluate(async () => (await window.api.getSettings()).zoom)).toBeCloseTo(0.909, 2)
+  await close()
+  const again = await start({ 'a.md': '가\n' }, ['a.md'], userData)
+  expect(await again.zoom()).toBeCloseTo(0.909, 2)
+  await again.close()
+})
+
+test('한계를 넘겨 눌러도 쌓이지 않는다', async () => {
+  const { page, zoom, close } = await start({ 'a.md': '가\n' })
+  for (let i = 0; i < 15; i++) await page.keyboard.press('Control+=')
+  await expect.poll(zoom).toBeCloseTo(3, 2)
+  await page.keyboard.press('Control+-')
+  await expect.poll(zoom).toBeCloseTo(3 / 1.1, 2)
+  for (let i = 0; i < 25; i++) await page.keyboard.press('Control+-')
+  await expect.poll(zoom).toBeCloseTo(0.5, 2)
+  await page.keyboard.press('Control+=')
+  await expect.poll(zoom).toBeCloseTo(0.55, 2)
+  // two steps that leave a rounding error, then the reset
+  for (const key of ['Control+0', 'Control+=', 'Control+=', 'Control+-', 'Control+-', 'Control+0', 'Control+=']) await page.keyboard.press(key)
+  await expect.poll(zoom).toBeCloseTo(1.1, 2)
+  await close()
+})
+
+// the paragraph that crosses the top of the preview, and how far into it that is
+const reading = (page) => page.evaluate(() => {
+  const top = document.getElementById('preview-pane').getBoundingClientRect().top
+  const paragraphs = [...document.querySelectorAll('#preview p')]
+  const i = paragraphs.findIndex((p) => p.getBoundingClientRect().bottom > top)
+  const r = paragraphs[i].getBoundingClientRect()
+  return { i, part: (top - r.top) / r.height }
+})
+
+async function expectKept(s, change) {
+  const { page, mode, topLine } = s
+  await settle(page)
+  const before = await reading(page)
+  const line = await mode() === 'edit' ? await topLine() : null
+  for (const [keys, done] of change) {
+    await page.keyboard.press(keys)
+    await done()
+    await settle(page)
+    const now = await reading(page)
+    expect(now.i, keys).toBe(before.i)
+    near(now.part, before.part, 0.15)
+    if (line !== null) expect(await topLine(), keys).toBe(line)
+  }
+}
+
+for (const editing of [false, true]) {
+  test(`목차를 켜고 끄거나 확대해도 보던 위치가 유지된다 (${editing ? '편집' : '뷰어'})`, async () => {
+    const s = await start({ 'wrapped.md': wrapped })
+    const { page, toc, zoom, toggle } = s
+    if (editing) await toggle('edit')
+    await s.scrollPreviewTo('제목 40')
+    await page.locator('#preview-pane').evaluate((el) => { el.scrollTop += 90 })
+    const shown = (visible) => () => expect.poll(() => toc.isVisible()).toBe(visible)
+    const zoomed = (factor) => () => expect.poll(zoom).toBeCloseTo(factor, 2)
+    await expectKept(s, [
+      ['Control+Shift+O', shown(false)],
+      ['Control+Shift+O', shown(true)],
+      ['Control+=', zoomed(1.1)],
+      ['Control+=', zoomed(1.21)],
+      ['Control+0', zoomed(1)],
+      ['Control+-', zoomed(1 / 1.1)],
+      ['Control+0', zoomed(1)],
+    ])
+    await s.close()
+  })
+}
+
+test('문서 끝을 보던 중에 목차를 켜고 끄거나 확대해도 끝이 보인다', async () => {
+  const { page, zoom, toc, toggle, seen, close } = await start({ 'wrapped.md': `${wrapped}\n## 끝\n` })
+  await toggle('edit')
+  await page.keyboard.press('Control+End')
+  const atEnd = async () => {
+    await settle(page)
+    expect(await seen('끝')).toBe(true)
+    expect(await page.locator('.cm-scroller').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThanOrEqual(20)
+  }
+  await atEnd()
+  await page.keyboard.press('Control+Shift+O')
+  await expect.poll(() => toc.isVisible()).toBe(false)
+  await atEnd()
+  await page.keyboard.press('Control+=')
+  await expect.poll(zoom).toBeCloseTo(1.1, 2)
+  await atEnd()
+  await close()
+})
+
+test('찾기 창이 열려 있어도 메뉴의 Alt, Enter, Esc 는 메뉴가 쓴다', async () => {
+  const { page, findbar, count, focused, mode, close } = await start({ 'a.md': '바늘 바늘\n' })
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  await page.keyboard.press('Alt')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  expect(await findbar.isVisible()).toBe(true)
+  expect(await focused()).toBe('findbar INPUT')
+  // 편집 > 찾기 by keyboard
+  for (const key of ['Alt', 'ArrowRight', 'ArrowDown', 'End', 'ArrowUp']) await page.keyboard.press(key)
+  await page.keyboard.press('Enter')
+  expect(await page.locator('#menubar [role=menu]').count()).toBe(0)
+  expect(await focused()).toBe('findbar INPUT')
+  expect(await count()).toBe('1/2')
+  expect(await mode()).toBe('view')
+  await close()
+})
