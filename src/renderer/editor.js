@@ -1,4 +1,4 @@
-import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
+import { indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxHighlighting } from '@codemirror/language'
 import { getSearchQuery, openSearchPanel, SearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
@@ -42,6 +42,7 @@ export function createEditor(parent, { onChange, onScroll }) {
     // not markdown(): it also closes HTML tags, suggests them while typing and rewrites pasted addresses
     markdownLanguage,
     Prec.high(keymap.of(markdownKeymap)),
+    keymap.of([indentWithTab]),   // Esc and then Tab still leaves the editor
     syntaxHighlighting(classHighlighter),
     EditorView.lineWrapping,
     EditorState.phrases.of(PHRASES),

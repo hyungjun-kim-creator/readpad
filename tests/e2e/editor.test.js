@@ -98,6 +98,34 @@ test('되돌려서 원래와 같아지면 표시가 사라진다', async () => {
   await close()
 })
 
+test('Tab 은 들여쓰고 Shift+Tab 은 되돌리며, Esc 다음의 Tab 은 편집기를 나간다', async () => {
+  const { page, source, toggle, close } = await start(['list.md'], { 'list.md': '- 가\n- 나' })
+  const inEditor = () => page.evaluate(() => document.activeElement.matches('.cm-content'))
+  await toggle('edit')
+  await page.keyboard.press('Control+End')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('다')
+  await expect.poll(source).toBe('- 가\n  - 나다')
+  await expect.poll(() => page.locator('#preview li li').textContent()).toBe('나다')
+  await page.keyboard.press('Shift+Tab')
+  await expect.poll(source).toBe('- 가\n- 나다')
+  await page.keyboard.press('Control+a')
+  await page.keyboard.press('Tab')
+  await expect.poll(source).toBe('  - 가\n  - 나다')
+  await page.keyboard.press('Shift+Tab')
+  expect(await inEditor()).toBe(true)
+
+  await page.keyboard.press('Control+End')   // with a selection the first Esc only ends that
+  for (const key of ['Tab', 'Shift+Tab']) {
+    await page.locator('.cm-content').focus()
+    await page.keyboard.press('Escape')
+    await page.keyboard.press(key)
+    expect(await inEditor(), key).toBe(false)
+  }
+  expect(await source()).toBe('- 가\n- 나다')
+  await close()
+})
+
 test('뷰어로 돌아가도 저장 전 내용이 보인다', async () => {
   const { active, preview, toggle, typeAtEnd, close } = await start(['a.md'])
   await toggle('edit')
