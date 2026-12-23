@@ -155,6 +155,7 @@ export function createFiles({ store, ask, status }) {
     openDocs,
     handleFileEvent,
     checkConflict,
+    tell: exclusive(tell),
 
     openDialog: exclusive(async () => {
       openDocs(await api.openDialog())

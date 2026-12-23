@@ -36,6 +36,100 @@ button {
 }
 
 /* Documents may contain any id ("## toc"), so every rule for the program's own parts starts at body. */
+body > #topbar {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  align-items: center;
+  height: 36px;
+  padding: 0 8px;
+  background: var(--bg-bar);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+
+  button {
+    border: 0;
+    border-radius: 4px;
+    background: none;
+  }
+
+  > #menubar {
+    position: relative;
+    display: flex;
+
+    > button {
+      padding: 4px 10px;
+
+      &:hover, &:focus, &[aria-expanded='true'] { background: var(--bg-hover); }
+    }
+
+    > [role='menu'] {
+      position: absolute;
+      z-index: 10;
+      box-sizing: border-box;
+      width: max-content;   /* the narrow menu bar would squeeze it */
+      min-width: 220px;
+      max-width: 420px;
+      max-height: calc(100vh - 44px);
+      overflow: auto;
+      padding: 4px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      box-shadow: 0 8px 24px #0004;
+
+      > hr {
+        margin: 4px 0;
+        border: 0;
+        border-top: 1px solid var(--border);
+      }
+
+      > [tabindex] {
+        position: relative;
+        display: flex;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 4px 12px 4px 28px;
+        border-radius: 4px;
+        cursor: default;
+        overflow-wrap: anywhere;
+
+        &:hover, &:focus, &[aria-expanded='true'] { background: var(--bg-hover); }
+        &[aria-checked='true']::before { content: '✓' / ''; position: absolute; left: 10px; }
+        &[aria-haspopup]::after { content: '›' / ''; }
+        &[aria-disabled='true'] { color: var(--fg-muted); opacity: 0.6; }
+
+        > .accel { color: var(--fg-muted); white-space: nowrap; }
+      }
+    }
+  }
+
+  > #mode-switch {
+    display: flex;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+
+    > button {
+      padding: 2px 12px;
+
+      &[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+      &:disabled { opacity: 0.5; }
+    }
+  }
+}
+
+body > #help-dialog {
+  min-width: 320px;
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  > h2 { margin-top: 0; font-size: 16px; }
+  td { padding: 2px 16px 2px 0; }
+  > form { margin-top: 12px; text-align: right; }
+}
+
 body > #tabstrip {
   display: flex;
   flex: none;

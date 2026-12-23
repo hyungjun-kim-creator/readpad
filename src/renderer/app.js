@@ -1,7 +1,8 @@
 import './styles.css'
-import { isEnabled, matchAccelerator } from './commands.js'
+import { isEnabled, matchAccelerator, MENUS } from './commands.js'
 import { createEditor } from './editor.js'
 import { createFiles } from './files.js'
+import { createMenubar } from './menubar.js'
 import { createPreview } from './preview.js'
 import { createTabStrip } from './tabstrip.js'
 import { createTabStore, isDirty, tabTitles } from './tabs.js'
@@ -9,14 +10,31 @@ import { createTabStore, isDirty, tabTitles } from './tabs.js'
 const { api } = window
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
-const [workspaceEl, tabstripEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, statusbarEl] =
-  ['workspace', 'tabstrip', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'statusbar'].map((id) => document.getElementById(id))
+const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, statusbarEl] =
+  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'statusbar']
+    .map((id) => document.getElementById(id))
 
 const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
 const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: scrollEditor })
 const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scrollPreview })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
+const menubar = createMenubar(menubarEl, switchEl, {
+  menus: MENUS,
+  getContext,
+  run: runCommand,
+  getRecent: async () => (await api.getSettings()).recent,
+  openRecent: async (path) => files.openDocs([await api.openPath(path)]),
+  focus: giveFocusBack,
+})
+
+const shortcuts = helpEl.querySelector('table')
+for (const { label, accel } of MENUS.flatMap((menu) => menu.items)) {
+  if (!accel) continue
+  const row = shortcuts.insertRow()
+  row.insertCell().textContent = label
+  row.insertCell().textContent = accel
+}
 
 let shownTab = null
 let shownText = null   // the active tab's text as shown, or as the editor reported it
@@ -38,6 +56,13 @@ const commands = {
   'view.modeView': () => setMode('view'),
   'view.modeEdit': () => setMode('edit'),
   'view.toggleMode': () => setMode(store.active.mode === 'edit' ? 'view' : 'edit'),
+  'edit.undo': () => editor.undo(),
+  'edit.redo': () => editor.redo(),
+  'edit.cut': () => api.edit('cut'),
+  'edit.copy': () => api.edit('copy'),
+  'edit.paste': () => api.edit('paste'),
+  'help.shortcuts': () => helpEl.showModal(),
+  'help.about': async () => files.tell(`mdfile ${(await api.appInfo()).version}`),
 }
 
 function getContext() {
@@ -83,11 +108,13 @@ function refresh() {
   if (dirty !== reportedDirty) api.setDirty(reportedDirty = dirty)
 
   const tab = store.active
+  if (tab !== shownTab) menubar.close()   // it was opened for another document; first, so a tab gets the focus back before it is redrawn
   tabstrip.render()
   document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - mdfile` : 'mdfile'
   if (tab !== shownTab) showTab(tab)
   else if (tab && tab.text !== shownText) showReloaded()
   else if (tab && tab.path !== drawnPath) redraw()
+  menubar.refresh()
   files.checkConflict(tab)
 }
 
@@ -143,9 +170,22 @@ function showMode(takeFocus = !tabstripEl.contains(document.activeElement)) {
     if (isNew) editor.bringCursorIntoView()
   }
   preview.scrollToLine(topLine)
-  if (!takeFocus) return
-  if (mode === 'edit') editor.focus()
+  if (takeFocus) focusDocument()
+}
+
+function focusDocument() {
+  if (shownTab.mode === 'edit') editor.focus()
   else previewPaneEl.focus()
+}
+
+// after the menus: el had the focus before
+function giveFocusBack(el) {
+  if (!el.isConnected) {
+    // the tab strip and the preview are drawn anew when a document changes
+    if (el.classList.contains('tab')) tabstripEl.querySelector('[aria-selected=true]')?.focus()
+    else if (shownTab) focusDocument()
+  } else if (editorPaneEl.contains(el) && el.matches('.cm-content')) editor.focus()
+  else el.focus({ preventScroll: true })
 }
 
 function setMode(mode) {
@@ -153,6 +193,7 @@ function setMode(mode) {
   if (redrawTimer) redraw()
   rememberView(shownTab)
   shownTab.mode = mode
+  menubar.refresh()   // the store does not hear of it
   showMode()
   if (mode === 'edit') editor.bringCursorIntoView()
 }
@@ -192,7 +233,7 @@ window.addEventListener('keydown', (event) => {
   const id = matchAccelerator(event)
   if (!id) return
   event.preventDefault()
-  runCommand(id)
+  if (!helpEl.open) runCommand(id)
 }, true)
 
 // Dropped files are not opened. Without this the editor would insert their text.
