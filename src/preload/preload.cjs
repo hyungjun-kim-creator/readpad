@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
   openExternal: send('open-external'),
   setZoom: send('set-zoom'),
   edit: send('edit'),
+  setDirty: send('set-dirty'),
   onCloseRequested: on('close-requested'),
   closeWindow: send('close-window'),
   appInfo: call('app-info'),

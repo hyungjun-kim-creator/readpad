@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain, Menu, screen, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session, shell } from 'electron'
 import { decodeFile, encodeFile, savedInfo } from './file-codec.js'
 import { createWatcher } from './file-watch.js'
 import { createAllowList, fileArgsFromArgv, resolveLinked } from './paths.js'
@@ -29,6 +29,7 @@ const watcher = createWatcher(({ bytes, ...event }) => {
 let win = null
 let settings
 let rendererReady = false    // false again when the renderer dies
+let dirty = false            // some tab has unsaved changes
 let closeConfirmed = false
 const waiting = []           // paths that arrived before the renderer could show them
 
@@ -109,6 +110,7 @@ async function ask({ message, detail, buttons, cancelId } = {}) {
   const valid = isString(message) && (detail === undefined || isString(detail))
     && Array.isArray(buttons) && buttons.every(isString) && isString(buttons[cancelId])
   if (!valid) throw new TypeError('ask: bad arguments')
+  if (win.isMinimized()) win.restore()   // closed from the taskbar: the question must be seen
   const { response } = await dialog.showMessageBox(win, { message, detail, buttons, cancelId, noLink: true })
   return response
 }
@@ -161,6 +163,7 @@ function registerIpc() {
       updateSettings({ ...settings, zoom })
     },
     edit: (cmd) => { if (['cut', 'copy', 'paste'].includes(cmd)) win.webContents[cmd]() },
+    'set-dirty': (value) => { if (typeof value === 'boolean') dirty = value },
     'close-window': () => {
       closeConfirmed = true
       win.close()
@@ -191,6 +194,8 @@ function startBounds({ x, y, width, height }) {
 function createWindow() {
   win = new BrowserWindow({
     ...startBounds(settings.window),
+    // --bg in styles.css, so that a dark start does not flash white
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1117' : '#ffffff',
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/preload.cjs'),
       contextIsolation: true,
@@ -215,6 +220,12 @@ function createWindow() {
       return
     }
     updateSettings({ ...settings, window: { ...win.getNormalBounds(), maximized: win.isMaximized() } })
+  })
+  // shutdown and log-off do not raise 'close'
+  win.on('query-session-end', (event) => {
+    if (!rendererReady || !dirty) return
+    event.preventDefault()
+    send('close-requested')
   })
   win.on('closed', () => {
     win = null

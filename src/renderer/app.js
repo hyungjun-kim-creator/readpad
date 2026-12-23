@@ -19,13 +19,19 @@ const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: scro
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 
 let shownTab = null
+let drawnPath = null   // pictures are looked up beside this file
+let reportedDirty = false
 let painted = false
 let redrawTimer = null
 let statusTimer
 
 const commands = {
+  'file.new': files.newFile,
   'file.open': files.openDialog,
+  'file.save': () => files.saveTab(store.activeId),
+  'file.saveAs': () => files.saveTabAs(store.activeId),
   'file.closeTab': () => files.closeTab(store.activeId),
+  'file.quit': files.requestWindowClose,
   'view.nextTab': store.next,
   'view.prevTab': store.prev,
   'view.modeView': () => setMode('view'),
@@ -71,10 +77,15 @@ function goToId(id) {
 }
 
 function refresh() {
+  // first, so that nothing that goes wrong while drawing can keep it from main
+  const dirty = store.tabs.some(isDirty)
+  if (dirty !== reportedDirty) api.setDirty(reportedDirty = dirty)
+
   const tab = store.active
   tabstrip.render()
   document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - mdfile` : 'mdfile'
   if (tab !== shownTab) showTab(tab)
+  else if (tab && tab.path !== drawnPath) redraw()
 }
 
 // The preview follows the editor line by line, so in both modes it knows the position.
@@ -125,7 +136,8 @@ function setMode(mode) {
 function drawPreview() {
   clearTimeout(redrawTimer)
   redrawTimer = null
-  preview.render(shownTab?.text ?? '', shownTab?.path ?? null)
+  drawnPath = shownTab?.path ?? null
+  preview.render(shownTab?.text ?? '', drawnPath)
 }
 
 function redraw() {
@@ -171,7 +183,7 @@ for (const type of ['dragover', 'drop']) {
 emptyOpenEl.addEventListener('click', () => runCommand('file.open'))
 
 api.onOpenDoc((doc) => files.openDocs([doc]))
-api.onCloseRequested(() => api.closeWindow())
+api.onCloseRequested(files.requestWindowClose)
 api.ready()
 // Documents given on the command line arrive before this answer, so the empty screen does not flash first.
 api.getSettings().then(() => { if (!store.active) showTab(null) })
