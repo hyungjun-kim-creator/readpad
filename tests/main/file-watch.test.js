@@ -217,3 +217,18 @@ test('matchesDisk: 파일이 없으면 true', async () => {
 test('matchesDisk: 감시하지 않는 경로는 true', () => {
   expect(w.matchesDisk(p)).toBe(true)
 })
+test('알림을 전하지 못한 변경은 아는 내용으로 치지 않는다', () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  let fail = true
+  const w2 = createWatcher((e) => { if (fail) throw new Error('cannot decode'); events.push(e) }, { debounceMs: 50 })
+  try {
+    w2.watch(p, Buffer.from('old')); fs.writeFileSync(p, 'new')
+    expect(w2.matchesDisk(p)).toBe(false); vi.advanceTimersByTime(50)
+    expect(console.error).toHaveBeenCalled(); expect(w2.matchesDisk(p)).toBe(false)
+    fail = false; vi.advanceTimersByTime(50)
+    expect(events).toMatchObject([{ path: p, type: 'changed' }]); expect(w2.matchesDisk(p)).toBe(true)
+  } finally {
+    w2.close(); vi.useRealTimers()
+  }
+})

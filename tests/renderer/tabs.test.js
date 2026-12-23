@@ -101,3 +101,8 @@ test('상태가 바뀌면 알린다', () => {
   s.setText(t.id, 'y'); expect(n).toBe(2)
   s.close(t.id); expect(n).toBe(3)
 })
+test('끝을 보던 탭은 다시 불러오면 새 끝이 아니라 보던 줄에 머문다', () => {
+  const s = createTabStore(); const t = s.open(doc('C:\\a.md', 'x')); const reload = (text) => s.applyDiskEvent({ path: 'C:\\a.md', type: 'changed', text, info })
+  Object.assign(t, { topLine: Infinity, endLine: 7 }); reload('y'); expect(t.topLine).toBe(7)
+  Object.assign(t, { topLine: 3, endLine: 9 }); reload('z'); expect(t.topLine).toBe(3)
+})

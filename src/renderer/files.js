@@ -8,6 +8,10 @@ const OPEN_ERRORS = {
   'read-failed': '파일을 읽지 못했습니다',
 }
 
+// a text without line breaks looks the same with every line ending
+const sameFormat = (a, b, text) => a.encoding === b.encoding && a.bom === b.bom
+  && (!text.includes('\n') || (a.eol === b.eol && a.mixedEol === b.mixedEol))
+
 export function createFiles({ store, ask, status }) {
   function openDocs(docs) {
     for (const doc of docs) {
@@ -15,7 +19,8 @@ export function createFiles({ store, ask, status }) {
       const tab = store.findByPath(doc.path)
       // Main has read the file again and will not report what it found as a change.
       // Unsaved text over an unchanged file is not a conflict, though.
-      if (tab && !(isDirty(tab) && tab.savedText === doc.text)) handleFileEvent({ ...doc, type: 'changed' })
+      const unchanged = tab?.savedText === doc.text && sameFormat(tab.info, doc.info, doc.text)
+      if (tab && !(isDirty(tab) && unchanged)) handleFileEvent({ ...doc, type: 'changed' })
       store.open(doc)
     }
     const errors = docs.filter((doc) => doc.error)
@@ -26,7 +31,7 @@ export function createFiles({ store, ask, status }) {
   const titleOf = (tab) => tabTitles(store.tabs)[store.tabs.indexOf(tab)]
   const tell = (message, detail) => ask({ message, detail, buttons: ['확인'], cancelId: 0 })
 
-  // One save, close or conflict question at a time: a request that comes while another waits for an answer
+  // One save, close, open dialog or conflict question at a time: a request that comes while another waits for an answer
   // or the disk is ignored. A conflict stays marked on its tab, so its question comes afterwards.
   let busy = false
   const exclusive = (fn) => async (...args) => {
@@ -98,8 +103,9 @@ export function createFiles({ store, ask, status }) {
       saving = null
     }
     if (!result.ok) {
-      // changed: a file event follows and raises the conflict question
-      if (!result.changed) await tell('저장하지 못했습니다.', result.message)
+      // changed: a file event raises the conflict question, but none comes if the file is back to what it was
+      if (result.changed) status('파일이 방금 바뀌어 저장하지 않았습니다. 다시 저장해 주세요.')
+      else await tell('저장하지 못했습니다.', result.message)
       return false
     }
     if (!tabById(tab.id)) return true
@@ -150,9 +156,9 @@ export function createFiles({ store, ask, status }) {
     handleFileEvent,
     checkConflict,
 
-    async openDialog() {
+    openDialog: exclusive(async () => {
       openDocs(await api.openDialog())
-    },
+    }),
 
     // the tab that now shows the linked document, or null
     async openLinked(fromTab, link, href) {

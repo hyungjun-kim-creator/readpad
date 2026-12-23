@@ -28,8 +28,14 @@ export function createWatcher(onEvent, { debounceMs = 100 } = {}) {
       }
     }
     if (bytes === null ? file.known === null : file.known?.equals(bytes)) return
+    try {
+      onEvent(bytes === null ? { path: file.path, type: 'deleted' } : { path: file.path, type: 'changed', bytes })
+    } catch (e) {
+      // not known then: a save must not overwrite a change that nobody was told about
+      console.error('file change not reported:', e)
+      return
+    }
     file.known = bytes
-    onEvent(bytes === null ? { path: file.path, type: 'deleted' } : { path: file.path, type: 'changed', bytes })
   }
 
   function drop(dir) {

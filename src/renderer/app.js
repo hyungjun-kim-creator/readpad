@@ -92,19 +92,26 @@ function refresh() {
 }
 
 // The preview follows the editor line by line, so in both modes it knows the position.
+// Only at the end the two sides show different lines, and the editor's line counts.
+function lineInView() {
+  return shownTab.mode === 'edit' && preview.isSentToEnd() ? editor.getTopLine() : preview.getTopLine()
+}
+
 function rememberView(tab) {
-  tab.topLine = preview.getTopLine()
+  tab.endLine = lineInView()
+  tab.topLine = preview.isSentToEnd() ? Infinity : tab.endLine
   if (tab.mode === 'edit') tab.editorState = editor.getState()
 }
 
 // The store has replaced the text and dropped the editor state.
 function showReloaded() {
-  // at the end the two sides show different lines, and the end may be elsewhere now: the editor's line counts
+  const { activeElement } = document
+  const inDocument = previewPaneEl.contains(activeElement) || !!activeElement?.closest('.cm-content')
   const atEnd = preview.isSentToEnd()
-  shownTab.topLine = atEnd && shownTab.mode === 'edit' ? editor.getTopLine() : preview.getTopLine()
+  shownTab.topLine = lineInView()
   shownText = shownTab.text
   drawPreview()
-  showMode()
+  showMode(inDocument)
   if (atEnd) scrollPreview()
 }
 
@@ -126,7 +133,7 @@ function showTab(tab) {
   requestAnimationFrame(() => requestAnimationFrame(() => api.painted()))
 }
 
-function showMode() {
+function showMode(takeFocus = !tabstripEl.contains(document.activeElement)) {
   const { mode, text, topLine } = shownTab
   workspaceEl.dataset.mode = mode
   if (mode === 'edit') {
@@ -136,7 +143,7 @@ function showMode() {
     if (isNew) editor.bringCursorIntoView()
   }
   preview.scrollToLine(topLine)
-  if (tabstripEl.contains(document.activeElement)) return
+  if (!takeFocus) return
   if (mode === 'edit') editor.focus()
   else previewPaneEl.focus()
 }

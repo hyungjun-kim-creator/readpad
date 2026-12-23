@@ -1,4 +1,4 @@
-/** @typedef {{id:number, path:string|null, text:string, savedText:string|null, info:object, mode:'view'|'edit', topLine:number, editorState:any, disk:'ok'|'conflict'|'kept'|'deleted', pending:{text:string,info:object}|null}} Tab */
+/** @typedef {{id:number, path:string|null, text:string, savedText:string|null, info:object, mode:'view'|'edit', topLine:number, endLine:number, editorState:any, disk:'ok'|'conflict'|'kept'|'deleted', pending:{text:string,info:object}|null}} Tab */
 
 // Windows 경로: 대소문자와 구분자를 무시하고 비교한다
 const pathKey = (path) => path.replaceAll('/', '\\').toLowerCase()
@@ -36,7 +36,7 @@ export function createTabStore(onChange) {
   }
 
   function add(fields) {
-    const tab = { id: nextId++, topLine: 0, editorState: null, disk: 'ok', pending: null, ...fields }
+    const tab = { id: nextId++, topLine: 0, endLine: 0, editorState: null, disk: 'ok', pending: null, ...fields }
     tabs.push(tab)
     activate(tab.id)
     return tab
@@ -49,7 +49,9 @@ export function createTabStore(onChange) {
   }
 
   function reload(tab, { text, info }) {
-    Object.assign(tab, { text, savedText: text, info, disk: 'ok', pending: null, editorState: null })
+    // topLine Infinity: the end was in view. The new text may end elsewhere, so stay at the line seen there
+    const topLine = tab.topLine === Infinity ? tab.endLine : tab.topLine
+    Object.assign(tab, { text, savedText: text, info, disk: 'ok', pending: null, editorState: null, topLine })
   }
 
   const store = {

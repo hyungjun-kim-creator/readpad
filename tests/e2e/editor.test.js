@@ -251,6 +251,41 @@ test('문서 중간에서 편집 모드로 바꾸면 커서가 보이는 자리�
 // paragraphs of about 100 rows
 const huge = Array.from({ length: 12 }, (_, i) => `## 제목 ${i}\n\n${'아주 긴 문단입니다. '.repeat(400)}\n`).join('\n')
 
+// Lines without blank lines between them are one paragraph: the preview is much shorter than the source.
+test('끝을 보던 편집기는 탭을 바꾸거나 모드를 바꿨다 와도 끝과 커서를 지킨다', async () => {
+  const wrapped = Array.from({ length: 100 }, (_, i) => `줄 ${i}`).join('\n')
+  const { page, tab, toggle, close } = await start(['b.md', 'wrapped.md'], { 'wrapped.md': wrapped })
+  await toggle('edit')
+  await page.keyboard.press('Control+End')
+  await settle(page)
+  const look = () => page.evaluate(() => {
+    const el = document.querySelector('.cm-scroller')
+    return { fromEnd: el.scrollHeight - el.clientHeight - el.scrollTop, line: document.querySelector('.cm-lineNumbers .cm-activeLineGutter')?.textContent }
+  })
+  const expectEnd = async () => {
+    await settle(page)
+    const { fromEnd, line } = await look()
+    expect(fromEnd).toBeLessThanOrEqual(20)
+    expect(line).toBe('100')
+  }
+  await expectEnd()
+  await tab('b.md').click()
+  await tab('wrapped.md').click()
+  await expectEnd()
+  await toggle('view')
+  await toggle('edit')
+  await expectEnd()
+  // by way of view mode and another tab
+  await toggle('view')
+  await tab('b.md').click()
+  await tab('wrapped.md').click()
+  await toggle('edit')
+  await expectEnd()
+  await page.keyboard.type('!')
+  await expect.poll(() => page.locator('.cm-line').last().textContent()).toBe('줄 99!')
+  await close()
+})
+
 test('아주 긴 문단 안에서도 스크롤과 커서가 맞는다', async () => {
   const { page, preview, toggle, scrollPreviewTo, close } = await start(['huge.md'], { 'huge.md': huge })
   const warnings = []

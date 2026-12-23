@@ -24,8 +24,9 @@ const settingsFile = path.join(app.getPath('userData'), 'settings.json')
 const allowList = createAllowList()
 const unseen = []            // paths whose file-event is still on its way to the page
 const watcher = createWatcher(({ bytes, ...event }) => {
-  unseen.push(event.path.toLowerCase())
-  send('file-event', bytes ? { ...event, ...decodeFile(bytes) } : event)
+  const message = bytes ? { ...event, ...decodeFile(bytes) } : event
+  unseen.push(event.path.toLowerCase())   // after decoding, which can fail: then nothing is on its way
+  send('file-event', message)
 })
 
 let win = null
