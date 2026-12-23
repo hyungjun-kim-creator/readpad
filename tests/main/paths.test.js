@@ -22,3 +22,12 @@ test('resolveLinked', () => {
   expect(resolveLinked('C:\\docs\\a.md', 'x.txt')).toBe(null)
   expect(resolveLinked('C:\\docs\\a.md', '\\\\srv\\share\\x.md')).toBe(null)
 })
+test('resolveLinked: 문서가 공유에 있으면 같은 공유만 허용', () => {
+  const from = '\\\\srv\\share\\docs\\a.md'
+  expect(resolveLinked(from, 'sub/b.md')).toBe('\\\\srv\\share\\docs\\sub\\b.md')
+  expect(resolveLinked(from, '//SRV/Share/b.md')).toBe('\\\\SRV\\Share\\b.md')
+  expect(resolveLinked(from, '\\\\srv\\other\\x.md')).toBe(null)
+  expect(resolveLinked(from, '\\\\evil\\share\\x.md')).toBe(null)
+  // \\?\UNC\ has one root for every server, so it cannot prove "same share"
+  expect(resolveLinked('\\\\?\\UNC\\srv\\share\\a.md', '\\\\?\\UNC\\evil\\share\\x.md')).toBe(null)
+})

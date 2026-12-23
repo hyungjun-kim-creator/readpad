@@ -1,4 +1,4 @@
-import { test, expect, beforeEach, afterEach } from 'vitest'
+import { test, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -40,4 +40,17 @@ test('설정 폴더가 없어도 저장', () => {
   const nested = path.join(dir, 'a', 'b', 'settings.json')
   saveSettings(nested, DEFAULTS)
   expect(loadSettings(nested)).toEqual(DEFAULTS)
+})
+test('네트워크 공유의 최근 파일은 확인 없이 남긴다', () => {
+  const unc = '\\\\mdfile-test.invalid\\share\\a.md'
+  fs.writeFileSync(file, JSON.stringify({ recent: [unc, existing] }))
+  // answers for UNC paths so that the test never reaches the network
+  const real = fs.existsSync
+  const spy = vi.spyOn(fs, 'existsSync').mockImplementation((p) => !p.startsWith('\\\\') && real(p))
+  try {
+    expect(loadSettings(file).recent).toEqual([unc, existing])
+    expect(spy).not.toHaveBeenCalledWith(unc)
+  } finally {
+    spy.mockRestore()
+  }
 })

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isUncPath } from './paths.js'
 
 const MAX_RECENT = 10
 
@@ -23,7 +24,8 @@ export function loadSettings(file) {
   const win = raw?.window
   return {
     recent: (Array.isArray(raw?.recent) ? raw.recent : [])
-      .filter((p) => typeof p === 'string' && fs.existsSync(p))
+      // checking a network share can stall startup, and startup must not contact other computers
+      .filter((p) => typeof p === 'string' && (isUncPath(p) || fs.existsSync(p)))
       .slice(0, MAX_RECENT),
     tocVisible: bool(raw?.tocVisible, DEFAULTS.tocVisible),
     zoom: positive(raw?.zoom, DEFAULTS.zoom),

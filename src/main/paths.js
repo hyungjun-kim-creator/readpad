@@ -20,7 +20,14 @@ export function createAllowList() {
   }
 }
 
+// \\?\ and \\.\ paths are left out: \\?\UNC\ has the same root for every server
+const shareRoot = (p) => (/^\\\\[?.]\\/.test(p) ? null : win32.parse(p).root.toLowerCase())
+
 export function resolveLinked(fromPath, relPath) {
-  const target = win32.resolve(win32.dirname(fromPath), relPath)
-  return isMarkdownPath(target) && !isUncPath(target) ? target : null
+  const from = win32.resolve(fromPath)
+  const target = win32.resolve(win32.dirname(from), relPath)
+  if (!isMarkdownPath(target)) return null
+  if (!isUncPath(target)) return target
+  const root = shareRoot(target)
+  return root && root === shareRoot(from) ? target : null
 }
