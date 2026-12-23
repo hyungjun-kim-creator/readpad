@@ -57,7 +57,6 @@ let painted = false
 let redrawTimer = null
 let statusTimer
 let headings = []      // of the document in the preview
-let chosen = null      // the heading jumped to: the current one until the user scrolls
 let tocVisible = true
 let zooming = Promise.resolve()
 
@@ -154,19 +153,26 @@ function goToId(id) {
   jumped(preview.scrollToId(id))
 }
 
+// A tab keeps the heading it jumped to (chosen), current until the user scrolls,
+// and which side the user scrolled last (editorLeads).
+function setLead(chosen, editorLeads) {
+  if (shownTab) Object.assign(shownTab, { chosen, editorLeads })
+}
+
 function jumped(id) {
-  chosen = id
+  setLead(id, false)
   scrollEditor()
 }
 
 // both are called for the user's scrolling only
 function previewScrolled() {
-  chosen = null
+  setLead(null, false)
   scrollEditor()
 }
 
 function editorScrolled() {
-  chosen = null
+  if (shownTab?.mode !== 'edit') return
+  setLead(null, true)
   scrollPreview()
 }
 
@@ -214,16 +220,12 @@ function markHeading() {
 }
 
 function currentHeading() {
-  if (headings.some((h) => h.id === chosen)) return chosen
-  const editing = shownTab.mode === 'edit'
-  // A preview that only follows a line of the source can be at its end early, being the shorter one.
-  const atEnd = editing
-    ? editor.isScrolledToEnd() || (preview.isAtEnd() && !preview.isHeldToLine())
-    : preview.isAtEnd()
-  if (atEnd) return headings.at(-1).id
-  // in edit mode the editor leads while the preview follows it
-  if (editing && (preview.isHeldToLine() || preview.isSentToEnd())) return activeHeading(headings, editor.getTopLine(SLACK))
-  return preview.headingAtTop(SLACK)
+  // not the jumped one once it is out of view, as after a reload
+  if (preview.shows(shownTab.chosen)) return shownTab.chosen
+  // The side that follows can be at its end early, being the shorter one. An editor with nothing to scroll leads nothing.
+  const byEditor = shownTab.editorLeads && editor.canScroll()
+  if (byEditor ? editor.isScrolledToEnd() : preview.isAtEnd()) return headings.at(-1).id
+  return byEditor ? activeHeading(headings, editor.getTopLine(SLACK)) : preview.headingAtTop(SLACK)
 }
 
 function rememberView(tab) {
@@ -254,7 +256,6 @@ function showTab(tab) {
   if (leftTab) rememberView(leftTab)
   shownTab = tab
   shownText = tab?.text
-  chosen = null
   findbar.forget()
   drawPreview()
   if (!tab) {
@@ -274,6 +275,7 @@ function showMode(takeFocus = !tabstripEl.contains(document.activeElement)) {
   const { mode, text, topLine } = shownTab
   const held = document.activeElement
   workspaceEl.dataset.mode = mode
+  if (mode === 'view') shownTab.editorLeads = false
   if (mode === 'edit') {
     const isNew = !shownTab.editorState
     editor.setState(shownTab.editorState ??= editor.newState(text))

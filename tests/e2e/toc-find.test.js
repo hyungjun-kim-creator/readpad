@@ -766,9 +766,126 @@ test('원문을 지워 다 들어가게 된 뒤 목차를 꺼도 미리보기는
   const fromEnd = () => page.locator('#preview-pane').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
   expect(await page.locator('.cm-scroller').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
   near(await fromEnd(), 0, 2)
+  // an editor with nothing to scroll does not decide the current heading
+  await expect.poll(() => page.locator('#toc a[aria-current=true]').textContent()).toBe('큰 제목 17')
   await page.keyboard.press('Control+Shift+O')
   await expect.poll(() => toc.isVisible()).toBe(false)
   await settle(page)
   near(await fromEnd(), 0, 2)
   await close()
+})
+
+const scrollEditorTo = async (s, line) => {
+  for (let i = 0; i < 10 && await s.topLine() !== line; i++) {
+    await s.page.locator('.cm-scroller').evaluate((el, rows) => {
+      el.scrollTop += rows * el.querySelector('.cm-line').getBoundingClientRect().height
+    }, line - await s.topLine())
+    await settle(s.page)
+  }
+  expect(await s.topLine()).toBe(line)
+}
+const editorAtEnd = (page) => page.locator('.cm-scroller').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop < 30)
+const previewLeft = (page) => page.locator('#preview-pane').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+
+test('미리보기를 스크롤하면 편집기가 먼저 끝에 닿아도 미리보기의 제목이 현재 항목이다', async () => {
+  // one line of source is a tall heading in the preview
+  const doc = Array.from({ length: 60 }, (_, i) => `# 큰 제목 ${i}`).join('\n')
+  const s = await start({ 'a.md': doc })
+  const { page, current, toc, zoom, toggle, scrollPreviewTo, close } = s
+  await toggle('edit')
+  await scrollPreviewTo('큰 제목 30')
+  await settle(page)
+  expect(await editorAtEnd(page)).toBe(true)
+  expect(await previewLeft(page)).toBeGreaterThan(1000)
+  expect(await current()).toEqual(['큰 제목 30'])
+  for (const visible of [false, true]) {
+    await page.keyboard.press('Control+Shift+O')
+    await expect.poll(() => toc.isVisible()).toBe(visible)
+    await settle(page)
+    expect(await current()).toEqual(['큰 제목 30'])
+  }
+  await page.keyboard.press('Control+=')
+  await expect.poll(zoom).toBeCloseTo(1.1, 2)
+  await settle(page)
+  expect(await current()).toEqual(['큰 제목 30'])
+  await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect.poll(current).toEqual(['큰 제목 59'])
+  await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = 0 })
+  await expect.poll(current).toEqual(['큰 제목 0'])
+  await close()
+})
+
+test('원문을 스크롤하면 미리보기가 먼저 끝에 닿아도 원문의 제목이 현재 항목이다', async () => {
+  // many lines of source are one line in the preview. A section is 15 lines.
+  const doc = Array.from({ length: 20 }, (_, i) => `## 제목 ${i}\n\n${Array(12).fill('줄').join('\n')}\n`).join('\n')
+  const s = await start({ 'a.md': doc })
+  const { page, current, toc, toggle, close } = s
+  await toggle('edit')
+  await scrollEditorTo(s, 14 * 15)
+  expect(await previewLeft(page)).toBeLessThanOrEqual(2)
+  expect(await editorAtEnd(page)).toBe(false)
+  expect(await current()).toEqual(['제목 14'])
+  for (const visible of [false, true]) {
+    await page.keyboard.press('Control+Shift+O')
+    await expect.poll(() => toc.isVisible()).toBe(visible)
+    await settle(page)
+    expect(await current()).toEqual(['제목 14'])
+  }
+  await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = el.scrollHeight })
+  await expect.poll(current).toEqual(['제목 19'])
+  await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = 0 })
+  await expect.poll(current).toEqual(['제목 0'])
+  await close()
+})
+
+test('원문 찾기 창이 열린 채 메뉴가 열려 있을 때 다시 불러와도 초점은 원문으로 돌아간다', async () => {
+  const { page, path, source, toggle, focused, close } = await start({ 'a.md': '가\n' })
+  await toggle('edit')
+  await page.keyboard.press('Control+f')
+  await page.locator('.cm-line').first().click()
+  expect(await focused()).toBe('editor')
+  await page.keyboard.press('Alt')
+  await page.keyboard.press('ArrowDown')
+  fs.writeFileSync(path('a.md'), '밖\n')
+  await expect.poll(source).toBe('밖\n')
+  expect(await focused()).not.toContain('search')
+  await page.keyboard.press('Escape')
+  expect(await focused()).toBe('editor')
+  expect(await page.locator('.cm-search').count()).toBe(1)
+  await close()
+})
+
+test('목차로 간 제목은 탭과 모드를 바꿨다 와도 현재 항목이다', async () => {
+  const { page, tab, link, current, toggle, close } = await start({ 'b.md': '나\n', 'a.md': short })
+  const stays = async () => {
+    await settle(page)
+    expect(await current()).toEqual(['제목 57'])
+  }
+  const away = async () => {
+    await tab('b.md').click()
+    await tab('a.md').click()
+    await stays()
+  }
+  await link('제목 57').click()
+  await away()
+  await toggle('edit')
+  await stays()
+  await away()
+  await toggle('view')
+  await stays()
+  await close()
+})
+
+test('다시 불러온 글에서 화면 밖으로 밀려난 제목은 현재 항목이 아니다', async () => {
+  for (const mode of ['view', 'edit']) {
+    const { page, path, link, current, toggle, close } = await start({ 'a.md': short })
+    if (mode === 'edit') await toggle('edit')
+    await link('제목 57').click()
+    await settle(page)
+    expect(await current()).toEqual(['제목 57'])
+    // 160 lines above: the line that was at the top is now one of section 17
+    fs.writeFileSync(path('a.md'), '새 글\n\n'.repeat(80) + short)
+    await expect.poll(current, mode).toEqual(['제목 17'])
+    await close()
+  }
 })

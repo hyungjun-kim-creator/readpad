@@ -137,6 +137,7 @@ export function createEditor(parent, { onChange, onScroll }) {
     },
 
     isAtEnd,
+    canScroll: () => scrollDOM.scrollHeight > scrollDOM.clientHeight,
     // and not only because all of the text is
     isScrolledToEnd: () => scrollDOM.scrollTop > 0 && isAtEnd(),
     focus: () => view.focus(),
@@ -169,14 +170,18 @@ export function createEditor(parent, { onChange, onScroll }) {
 
     restoreSearch({ query, focus }) {
       const held = document.activeElement
-      openSearchPanel(view)   // takes the focus
+      const inside = parent.contains(held)
+      // A panel drawn anew takes the focus. From outside the editor, as from a menu, it must not even
+      // visit: the menu would take the field for the place to return to.
+      parent.inert = !focus && !inside
+      openSearchPanel(view)
       view.dispatch({ effects: setSearchQuery.of(query) })
+      parent.inert = false
       if (focus) {
         const el = panelField(focus.selector)
         el.focus()
         if (focus.start != null) el.setSelectionRange(focus.start, focus.end)   // a button has none
-      } else if (held === document.body) document.activeElement.blur()
-      else held.focus()
+      } else if (inside) held.focus()
     },
 
     // false: there is no search panel

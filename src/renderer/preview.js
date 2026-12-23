@@ -102,12 +102,6 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       return target?.line === Infinity
     },
 
-    // the view follows a line of the source (the end too), not a jump or the user's scrolling
-    isHeldToLine() {
-      dropTargetIfScrolled()
-      return Number.isFinite(target?.line)
-    },
-
     // the last of the document is in view, and not only because all of it is
     isAtEnd: () => paneEl.scrollTop > 0 && paneEl.scrollTop + paneEl.clientHeight >= paneEl.scrollHeight - 2,
 
@@ -127,6 +121,13 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       let i = Math.max(low - 1, 0)
       while (i > 0 && !headingEls[i].el.checkVisibility()) i--
       return headingEls[i]?.id ?? null
+    },
+
+    // some of this heading of the list is in view
+    shows(id) {
+      const box = headingEls.find((h) => h.id === id)?.el.getBoundingClientRect()
+      const pane = paneEl.getBoundingClientRect()
+      return !!box && box.bottom > pane.top && box.top < pane.bottom
     },
 
     scrollToLine(line) { setTarget({ line }) },
