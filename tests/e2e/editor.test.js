@@ -387,9 +387,11 @@ test('입력해도 보던 위치는 움직이지 않는다', async () => {
 })
 
 test('문서 끝에 덧붙이는 글은 미리보기에서도 보인다', async () => {
-  const { page, toggle, typeAtEnd, seen, close } = await start(['long.md'])
+  const { page, source, toggle, typeAtEnd, seen, close } = await start(['long.md'])
   await toggle('edit')
   await typeAtEnd('\n# 하나\n\n# 둘\n\n# 셋\n\n# 넷\n\n# 다섯\n\n# 끝')
+  // the editor first, so that a failure says which half broke
+  await expect.poll(source).toContain('# 하나\n\n# 둘\n\n# 셋\n\n# 넷\n\n# 다섯\n\n# 끝')
   await expect.poll(() => page.locator('#preview h1').count()).toBe(6)
   await settle(page)
   expect(await seen('끝')).toBe(true)
@@ -398,7 +400,7 @@ test('문서 끝에 덧붙이는 글은 미리보기에서도 보인다', async 
 
 // @codemirror/view 6.44.4 hangs here and loses the first character, so package.json pins 6.44.3
 test('커서를 화면 밖에 두고 스크롤한 뒤 입력해도 글자가 들어간다', async () => {
-  const { page, preview, toggle, scrollEditorTo, close } = await start(['long.md'])
+  const { page, preview, source, toggle, scrollEditorTo, close } = await start(['long.md'])
   const errors = []
   page.on('pageerror', (e) => errors.push(e))
   await toggle('edit')
@@ -407,6 +409,7 @@ test('커서를 화면 밖에 두고 스크롤한 뒤 입력해도 글자가 들
   await page.keyboard.press('End')
   await scrollEditorTo(100)
   await page.keyboard.type('XYZ')
+  await expect.poll(source).toContain('문단 118XYZ')   // the editor first, so that a failure says which half broke
   await expect.poll(preview).toContain('문단 118XYZ')
   expect(errors).toEqual([])
   await close()

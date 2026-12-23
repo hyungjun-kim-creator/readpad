@@ -25,7 +25,7 @@ const menubar = createMenubar(menubarEl, switchEl, {
   run: runCommand,
   getRecent: async () => (await api.getSettings()).recent,
   openRecent: async (path) => files.openDocs([await api.openPath(path)]),
-  focus: giveFocusBack,
+  keepFocus,
 })
 
 const shortcuts = helpEl.querySelector('table')
@@ -35,6 +35,12 @@ for (const { label, accel } of MENUS.flatMap((menu) => menu.items)) {
   row.insertCell().textContent = label
   row.insertCell().textContent = accel
 }
+// The dialog gives the focus back itself, but what had it can have been hidden meanwhile by another document.
+helpEl.addEventListener('close', () => {
+  const el = document.activeElement
+  // at this moment it can still be on the button of the closed dialog
+  if (shownTab && (el === document.body || helpEl.contains(el))) focusDocument()
+})
 
 let shownTab = null
 let shownText = null   // the active tab's text as shown, or as the editor reported it
@@ -178,14 +184,17 @@ function focusDocument() {
   else previewPaneEl.focus()
 }
 
-// after the menus: el had the focus before
-function giveFocusBack(el) {
-  if (!el.isConnected) {
-    // the tab strip and the preview are drawn anew when a document changes
-    if (el.classList.contains('tab')) tabstripEl.querySelector('[aria-selected=true]')?.focus()
-    else if (shownTab) focusDocument()
-  } else if (editorPaneEl.contains(el) && el.matches('.cm-content')) editor.focus()
-  else el.focus({ preventScroll: true })
+// For the menus, which are about to take the focus from el: returns what gives it back.
+function keepFocus(el) {
+  const wasTab = tabstripEl.contains(el)   // asked now: a detached element is in neither place
+  return () => {
+    if (!el.isConnected) {
+      // the tab strip and the preview are drawn anew when a document changes
+      if (wasTab) tabstripEl.querySelector('[aria-selected=true]')?.focus()
+      else if (shownTab) focusDocument()
+    } else if (editorPaneEl.contains(el) && el.matches('.cm-content')) editor.focus()
+    else el.focus({ preventScroll: true })
+  }
 }
 
 function setMode(mode) {

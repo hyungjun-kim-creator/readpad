@@ -55,18 +55,22 @@ async function keepingClipboard(app, fn) {
       for (const type of item.types) data[type] = await item.getType(type)
       if (item.types.length) items.push(data)
     }
-    globalThis.__clipboard = { items, text: await clipboard.readText() }
+    const types = items.flatMap((data) => Object.keys(data)).sort()
+    globalThis.__clipboard = { items, types, text: await clipboard.readText() }
   })
   try {
     await fn()
   } finally {
-    // compared here, so that a failure does not print what was on the clipboard
-    expect(await app.evaluate(async ({ clipboard, ClipboardItem }) => {
-      const { items, text } = globalThis.__clipboard
+    // the text is compared in there, so that a failure does not print what was on the clipboard
+    const restored = await app.evaluate(async ({ clipboard, ClipboardItem }) => {
+      const { items, types, text } = globalThis.__clipboard
       if (items.length) await clipboard.write(items.map((data) => new ClipboardItem(data)))
       else clipboard.clear()
-      return await clipboard.readText() === text
-    })).toBe(true)
+      const now = (await clipboard.read()).flatMap((item) => item.types).sort()
+      return { sameText: await clipboard.readText() === text, before: types, now }
+    })
+    expect(restored.now).toEqual(restored.before)
+    expect(restored.sameText).toBe(true)
   }
 }
 
@@ -362,11 +366,13 @@ test('끝내기는 닫기 절차를 따른다', async () => {
 })
 
 test('단축키 목록과 프로그램 정보', async () => {
-  const { app, page, menus, choose, press, titles, toEdit, focused, answer, pause, close } = await start()
+  // the heading gets the id a title of the dialog could have
+  const { app, page, menus, choose, press, titles, toEdit, focused, answer, pause, close } = await start({ 'a.md': '# Help title\n' })
   await toEdit()
   await choose('도움말', '단축키 목록')
   const dialog = page.locator('dialog#help-dialog[open]')
   expect(await dialog.count()).toBe(1)
+  expect(await page.getByRole('dialog', { name: '단축키 목록' }).count()).toBe(1)
   expect(await dialog.locator('tr').filter({ hasText: '다른 이름으로 저장...' }).locator('td').allTextContents())
     .toEqual(['다른 이름으로 저장...', 'Ctrl+Shift+S'])
   expect(await dialog.textContent()).toContain('Ctrl+E')
@@ -439,6 +445,34 @@ test('메뉴가 열려 있는 동안 친 글자는 문서에 가지 않고, 단�
   expect(await focused()).toBe('editor')
   expect(fs.readFileSync(path('a.md'), 'utf8')).toBe('X가\n')
 
+  // Alt and AltGr: opened by mouse, the focus is still in the editor when the key comes
+  const cdp = await page.context().newCDPSession(page)
+  const altGr = async (char) => {
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', modifiers: 3, key: char, text: char })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 3, key: char })
+  }
+  await altGr('@')   // without a menu it does type
+  expect(await source()).toContain('@')
+  await press('Backspace')
+  await expect.poll(source).toBe('X가\n')
+  await press('Control+Home')
+  for (const send of [() => press('Alt+ArrowDown'), () => press('Shift+Alt+ArrowDown'), () => altGr('@')]) {
+    await top('편집').click()
+    expect(await focused()).toBe('editor')
+    await send()
+    expect(await source()).toBe('X가\n')
+    expect(await menus.count()).toBe(1)
+    await press('Escape')
+  }
+  // what Windows does with Alt stays
+  await top('편집').click()
+  expect(await page.evaluate(() => ['F4', ' '].map((key) => {
+    const event = new KeyboardEvent('keydown', { key, altKey: true, cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }))).toEqual([false, false])
+  await press('Escape')
+
   await top('파일').click()
   await press('Control+n')
   await expect.poll(titles).toEqual(['a.md', '제목 없음'])
@@ -482,6 +516,87 @@ test('보이는 탭이 바뀌면 메뉴가 닫힌다', async () => {
   }, path('b.md'))
   await expect.poll(titles).toEqual(['a.md', 'b.md'])
   expect(await menus.count()).toBe(0)
+  expect(await focused()).toBe('preview-pane')
+  await close()
+})
+
+test('바와 탭 줄의 빈 곳을 눌러도 초점은 그대로', async () => {
+  const { page, menus, top, press, source, toEdit, focused, close } = await start()
+  await toEdit()
+  const spots = [['#topbar', { x: 600, y: 18 }], ['#tabstrip', { x: 700, y: 18 }]]
+  const opens = [async () => {}, () => top('파일').click(), () => press('Alt', 'ArrowDown')]
+  let typed = ''
+  for (const open of opens) {
+    for (const [selector, position] of spots) {
+      await open()
+      await page.locator(selector).click({ position })
+      expect(await menus.count()).toBe(0)
+      expect(await focused()).toBe('editor')
+      await page.keyboard.type('Q')
+      typed += 'Q'
+      expect(await source()).toBe(`${typed}가\n`)
+    }
+  }
+  await close()
+})
+
+test('도움말 창 뒤에서 다른 문서가 열려도 닫은 뒤 초점이 문서에 있다', async () => {
+  const { app, path, press, choose, titles, toEdit, focused, close } = await start({ 'a.md': '가', 'b.md': '나' }, ['a.md'])
+  await toEdit()
+  await choose('도움말', '단축키 목록')
+  await app.evaluate(({ app }, p) => {
+    app.emit('second-instance', {}, [process.execPath, '.', p], process.cwd())
+  }, path('b.md'))
+  await expect.poll(titles).toEqual(['a.md', 'b.md'])
+  await press('Escape')
+  await expect.poll(focused).toBe('preview-pane')
+  await close()
+})
+
+test('긴 최근 파일 목록도 창 안에서 끝까지 고를 수 있다', async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `${'아주 긴 이름의 문서 '.repeat(12)}${i}.md`)
+  const { app, page, path, menus, item, choose, press, titles, focused, close } =
+    await start(Object.fromEntries(names.map((name) => [name, '가'])))
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(800, 600))
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBeLessThanOrEqual(600)
+  const oldest = item(path(names[0]))
+  // how far the list and the item reach past the window, and how far the program has moved up
+  const outside = () => oldest.evaluate((el) => ({
+    list: Math.max(el.parentElement.getBoundingClientRect().bottom - innerHeight, 0),
+    item: Math.max(el.getBoundingClientRect().bottom - innerHeight, 0),
+    program: Math.abs(document.getElementById('topbar').getBoundingClientRect().top),
+  }))
+
+  await press('Alt', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight')
+  await expect.poll(() => menus.nth(1).locator('[role=menuitem]').count()).toBe(10)
+  await press('End')
+  expect(await focused()).toBe(path(names[0]))
+  expect(await outside()).toEqual({ list: 0, item: 0, program: 0 })
+  await press('Escape', 'Escape')
+
+  await press('Control+w')
+  await expect.poll(async () => (await titles()).length).toBe(9)
+  await choose('파일', '최근 파일')
+  await expect.poll(() => menus.nth(1).locator('[role=menuitem]').count()).toBe(10)
+  // the scrollbar answers only once the list has been drawn
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const list = await menus.nth(1).boundingBox()
+  await page.mouse.click(list.x + list.width - 8, list.y + list.height - 30)   // the scrollbar, under its thumb
+  await expect.poll(() => menus.nth(1).evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await menus.count()).toBe(2)
+  const closed = item(path(names[9]))
+  await closed.click()
+  await expect.poll(async () => (await titles()).length).toBe(10)
+  await close()
+})
+
+test('문서의 tab 클래스는 탭이 아니다', async () => {
+  const { page, path, press, toEdit, focused, close } = await start({ 'a.md': '<a class="tab" href="#x">링크</a>\n' })
+  await page.locator('#preview a.tab').focus()
+  await press('Alt', 'ArrowDown')
+  fs.writeFileSync(path('a.md'), '<a class="tab" href="#x">새 링크</a>\n')
+  await expect.poll(() => page.locator('#preview a.tab').textContent()).toBe('새 링크')
+  await press('Escape')
   expect(await focused()).toBe('preview-pane')
   await close()
 })

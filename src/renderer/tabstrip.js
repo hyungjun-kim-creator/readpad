@@ -3,8 +3,8 @@ import { isDirty, tabTitles } from './tabs.js'
 export function createTabStrip(el, { store, onActivate, onClose }) {
   const idOf = (target) => Number(target.closest('.tab')?.dataset.id)
 
-  // a mouse click leaves the keyboard focus in the document
-  el.addEventListener('mousedown', (event) => { if (idOf(event.target)) event.preventDefault() })
+  // a mouse click, on a tab or beside them, leaves the keyboard focus in the document
+  el.addEventListener('mousedown', (event) => event.preventDefault())
   el.addEventListener('click', (event) => {
     const id = idOf(event.target)
     if (!id) return

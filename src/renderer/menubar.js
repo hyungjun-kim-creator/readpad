@@ -15,11 +15,11 @@ function createItem(label, { accel, role = 'menuitem' } = {}) {
 
 const itemsOf = (box) => [...box.querySelectorAll('[tabindex]')]
 
-// The mouse never moves the focus. From the keyboard the focus goes into the menus, and focus(el) gives it back.
-export function createMenubar(navEl, switchEl, { menus, getContext, run, getRecent, openRecent, focus }) {
+// The mouse never moves the focus. From the keyboard the focus goes into the menus; keepFocus(el) returns what gives it back.
+export function createMenubar(navEl, switchEl, { menus, getContext, run, getRecent, openRecent, keepFocus }) {
   let menu = null       // the open menu: {box, top}
   let sub = null        // the open submenu: {box, row}
-  let before = null     // what had the focus before the bar got it
+  let giveBack = null   // returns the focus to what had it before the bar
   let altAlone = false
   let closeTimer
 
@@ -36,7 +36,6 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
     switchEl.append(button)
     return [command, button]
   })
-  switchEl.addEventListener('mousedown', (event) => event.preventDefault())
 
   function refresh() {
     const context = getContext()
@@ -104,6 +103,7 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
       opened.box.hidden = false
       // long paths must not push it out of the window
       opened.box.style.left = `${Math.min(opened.box.offsetLeft, Math.max(innerWidth - opened.box.offsetWidth - 8, 0))}px`
+      opened.box.style.maxHeight = `${innerHeight - opened.box.getBoundingClientRect().top - 8}px`
     }
     if (focusFirst) itemsOf(sub.box)[0]?.focus()
   }
@@ -131,7 +131,7 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
     closeMenu()
     if (!hasFocus()) return
     document.activeElement.blur()
-    if (before) focus(before)
+    giveBack?.()
   }
 
   // Alt and F10
@@ -222,7 +222,15 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
       close()   // the shortcut then runs
       return
     }
-    if (event.altKey || ['Control', 'Shift', 'Meta'].includes(key)) return
+    if (['Control', 'Shift', 'Meta'].includes(key)) return
+    if (event.altKey) {
+      // Not prevented: Alt+F4 and Alt+Space are Windows's. In the menu, the focus lets nothing reach the document.
+      if (menu) {
+        if (!hasFocus()) menu.top.focus()
+        event.stopImmediatePropagation()
+      }
+      return
+    }
     if (menu) {
       used()
       menuKey(key)
@@ -247,9 +255,10 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
   }, true)
 
   navEl.addEventListener('focusin', (event) => {
-    if (!navEl.contains(event.relatedTarget)) before = event.relatedTarget
+    if (!navEl.contains(event.relatedTarget)) giveBack = event.relatedTarget && keepFocus(event.relatedTarget)
   })
-  navEl.addEventListener('mousedown', (event) => event.preventDefault())
+  // the whole top bar: a click on an empty part of it would take the focus too
+  navEl.parentElement.addEventListener('mousedown', (event) => event.preventDefault())
 
   navEl.addEventListener('click', (event) => {
     const top = tops.indexOf(event.target.closest('button'))
