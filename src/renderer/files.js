@@ -84,12 +84,15 @@ export function createFiles({ store, ask, status }) {
   }
 
   async function acceptsChanges({ info }) {
-    const messages = {
-      encoding: '이 파일은 UTF-8로 바꿔 저장됩니다.',
-      eol: `줄바꿈이 ${info.eol === '\r\n' ? 'CRLF' : 'LF'}로 통일됩니다.`,
+    const questions = {
+      encoding: {
+        message: '이 파일은 UTF-8로 바꿔 저장됩니다.',
+        ...(info.lossy && { detail: '읽지 못한 글자(\uFFFD로 보이는 곳)는 사라지고 되살릴 수 없습니다.', defaultId: 1 }),
+      },
+      eol: { message: `줄바꿈이 ${info.eol === '\r\n' ? 'CRLF' : 'LF'}로 통일됩니다.` },
     }
     for (const notice of saveNotices(info)) {
-      if (await ask({ message: messages[notice], buttons: ['저장', '취소'], cancelId: 1 }) !== 0) return false
+      if (await ask({ ...questions[notice], buttons: ['저장', '취소'], cancelId: 1 }) !== 0) return false
     }
     return true
   }

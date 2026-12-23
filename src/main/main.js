@@ -187,7 +187,7 @@ function registerIpc() {
     'save-as-dialog': saveAsDialog,
     ask,
     'get-settings': () => settings,
-    'app-info': () => ({ name: app.getName(), version: app.getVersion() }),
+    'app-info': () => ({ version: app.getVersion() }),
   }
   const messages = {
     ready() {
@@ -301,6 +301,7 @@ function start() {
 
   app.whenReady().then(() => {
     const ses = session.defaultSession
+    ses.setSpellCheckerLanguages([])   // or Chromium downloads a dictionary at the first start
     ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
     ses.setPermissionCheckHandler(() => false)
     ses.webRequest.onBeforeRequest(({ url }, callback) => {

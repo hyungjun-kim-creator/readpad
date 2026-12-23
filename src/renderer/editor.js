@@ -46,12 +46,11 @@ export function createEditor(parent, { onChange, onScroll }) {
     syntaxHighlighting(classHighlighter),
     EditorView.lineWrapping,
     EditorState.phrases.of(PHRASES),
-    EditorView.updateListener.of((update) => { if (update.docChanged) onChange(getText()) }),
+    EditorView.updateListener.of((update) => { if (update.docChanged) onChange(update.state.doc.toString()) }),
   ]
   const newState = (text) => EditorState.create({ doc: text, extensions })
   const view = new EditorView({ parent, state: newState('') })
   const { scrollDOM } = view
-  const getText = () => view.state.doc.toString()
 
   // Where scrollToLine left the view. Its scroll event, and the corrections CodeMirror makes
   // when it measures the lines, stay on that line and are not reported.
@@ -105,7 +104,6 @@ export function createEditor(parent, { onChange, onScroll }) {
       return view.state
     },
 
-    getText,
     getTopLine,
 
     // Scrolls without a transaction, so an unfinished Korean syllable is left alone.

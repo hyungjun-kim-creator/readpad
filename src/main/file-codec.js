@@ -7,6 +7,12 @@ const BOMS = [
 // ignoreBOM: the BOM is already cut off, so a second U+FEFF is content and must survive
 const decode = (encoding, bytes, fatal = false) => new TextDecoder(encoding, { fatal, ignoreBOM: true }).decode(bytes)
 
+// lossy: some bytes mean nothing in this encoding and were read as U+FFFD, so a save loses them
+function decodeOther(encoding, bom, bytes) {
+  const raw = decode(encoding, bytes)
+  return { encoding, bom, raw, lossy: raw.includes('\uFFFD') }
+}
+
 function detect(bytes) {
   for (const [encoding, mark] of BOMS) {
     if (mark.every((b, i) => bytes[i] === b)) {
@@ -18,13 +24,13 @@ function detect(bytes) {
           return { encoding, bom: true, raw: decode(encoding, body), lossy: true }
         }
       }
-      return { encoding, bom: true, raw: decode(encoding, body) }
+      return decodeOther(encoding, true, body)
     }
   }
   try {
     return { encoding: 'utf8', bom: false, raw: decode('utf-8', bytes, true) }
   } catch {
-    return { encoding: 'euc-kr', bom: false, raw: decode('euc-kr', bytes) }
+    return decodeOther('euc-kr', false, bytes)
   }
 }
 

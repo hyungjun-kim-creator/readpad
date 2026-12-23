@@ -149,6 +149,37 @@ test('EUC-KR 파일은 알리고 동의하면 UTF-8로 저장', async () => {
   await close()
 })
 
+test('읽지 못한 글자가 있으면 저장하기 전에 그 글자를 잃는다고 알린다', async () => {
+  const latin1 = Buffer.from([0x63, 0x61, 0x66, 0xE9, 0x20, 0x61])
+  const { app, page, titles, edit, answer, waitForDialogs, pause, bytes, close } = await start({ 'latin1.md': latin1, 'euckr.md': EUCKR }, ['euckr.md', 'latin1.md'])
+  await edit('X')
+  await answer({ ask: ['취소', '저장'] })
+  await page.keyboard.press('Control+s')
+  await waitForDialogs(1)
+  await pause()
+  expect(bytes('latin1.md')).toEqual(latin1)
+  await page.keyboard.press('Control+s')
+  await expect.poll(titles).toEqual(['euckr.md', 'latin1.md'])
+  expect(bytes('latin1.md').toString()).toBe('caf\uFFFD aX')
+  // the button that Enter presses must not lose them
+  for (const { options } of await dialogCalls(app)) {
+    expect(options).toMatchObject({
+      message: '이 파일은 UTF-8로 바꿔 저장됩니다.', detail: '읽지 못한 글자(\uFFFD로 보이는 곳)는 사라지고 되살릴 수 없습니다.',
+      buttons: ['저장', '취소'], cancelId: 1, defaultId: 1,
+    })
+  }
+  // nothing is lost in a file that was read completely
+  await page.keyboard.press('Control+Tab')
+  await edit('X')
+  await answer({ ask: ['취소'] })
+  await page.keyboard.press('Control+s')
+  await waitForDialogs(1)
+  const { options } = (await dialogCalls(app))[0]
+  expect(options.detail).toBeUndefined()
+  expect(options.defaultId).toBe(0)
+  await close()
+})
+
 test('변환 알림에서 취소하면 파일은 그대로', async () => {
   const { page, titles, source, edit, answer, waitForDialogs, pause, bytes, close } = await start({ 'euckr.md': EUCKR })
   await edit('X')

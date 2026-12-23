@@ -1,4 +1,4 @@
-/** @typedef {{id:number, path:string|null, text:string, savedText:string|null, info:object, mode:'view'|'edit', topLine:number, endLine:number, editorState:any, disk:'ok'|'conflict'|'kept'|'deleted', pending:{text:string,info:object}|null}} Tab */
+/** @typedef {{id:number, path:string|null, text:string, savedText:string|null, info:object, mode:'view'|'edit', topLine:number, endLine:number, editorState:any, chosen?:string|null, editorLeads?:boolean, disk:'ok'|'conflict'|'kept'|'deleted', pending:{text:string,info:object}|null}} Tab */
 
 // Windows 경로: 대소문자와 구분자를 무시하고 비교한다
 const pathKey = (path) => path.replaceAll('/', '\\').toLowerCase()

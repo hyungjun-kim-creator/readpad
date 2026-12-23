@@ -125,9 +125,11 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
 
     // some of this heading of the list is in view
     shows(id) {
-      const box = headingEls.find((h) => h.id === id)?.el.getBoundingClientRect()
+      const el = headingEls.find((h) => h.id === id)?.el
+      if (!el?.checkVisibility()) return false   // in a closed <details>
+      const box = el.getBoundingClientRect()
       const pane = paneEl.getBoundingClientRect()
-      return !!box && box.bottom > pane.top && box.top < pane.bottom
+      return box.bottom > pane.top && box.top < pane.bottom
     },
 
     scrollToLine(line) { setTarget({ line }) },

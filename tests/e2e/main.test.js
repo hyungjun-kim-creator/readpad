@@ -256,15 +256,19 @@ test('화면 프로세스가 죽어도 창을 닫을 수 있다', async () => {
   await closed
 })
 
-test('설정과 창 크기를 기억한다', async () => {
+test('설정과 창 크기, 위치를 기억한다', async () => {
   await page.evaluate(() => window.api.patchSettings({ tocVisible: false }))
-  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(900, 700))
+  const bounds = await app.evaluate(({ BrowserWindow, screen }) => {
+    const { x, y } = screen.getPrimaryDisplay().workArea
+    BrowserWindow.getAllWindows()[0].setBounds({ x: x + 70, y: y + 50, width: 900, height: 700 })
+    return { x: x + 70, y: y + 50, width: 900, height: 700 }
+  })
   const closed = app.waitForEvent('close')
   await page.evaluate(() => window.api.closeWindow())
   await closed
   const s2 = await launch({ userData: s.userData })
-  expect(await s2.page.evaluate(() => window.api.getSettings())).toMatchObject({ tocVisible: false, window: { width: 900, height: 700 } })
-  expect(await s2.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize())).toEqual([900, 700])
+  expect(await s2.page.evaluate(() => window.api.getSettings())).toMatchObject({ tocVisible: false, window: bounds })
+  expect(await s2.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getBounds())).toEqual(bounds)
   await s2.close()
 })
 
@@ -301,5 +305,10 @@ test('화면 밖이거나 터무니없는 창 설정은 바로잡는다', async 
 
 test('프로그램 정보', async () => {
   const { version } = JSON.parse(fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf8'))
-  expect(await page.evaluate(() => window.api.appInfo())).toEqual({ name: 'mdfile', version })
+  expect(await page.evaluate(() => window.api.appInfo())).toEqual({ version })
+})
+
+test('맞춤법 사전을 내려받지 않는다', async () => {
+  // for each of these languages Chromium fetches a dictionary from Google
+  expect(await app.evaluate(({ session }) => session.defaultSession.getSpellCheckerLanguages())).toEqual([])
 })

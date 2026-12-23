@@ -57,6 +57,15 @@ test('BOM 두 개는 바이트가 보존됨', () => {
   expect(decodeFile(b).text).toBe('\uFEFFa\n')
   expect(roundTrip(b)).toBe(true)
 })
+test('EUC-KR, UTF-16에도 읽지 못한 글자가 있으면 lossy 표시', () => {
+  const latin1 = decodeFile(Buffer.from([0x63, 0x61, 0x66, 0xE9, 0x20, 0x61]))   // 'café a' in Latin-1
+  expect(latin1.text).toBe('caf\uFFFD a'); expect(latin1.info).toMatchObject({ encoding: 'euc-kr', lossy: true })
+  expect(decodeFile(Buffer.from([0xFF, 0xFE, 0x41, 0x00, 0x00, 0xD8])).info).toMatchObject({ encoding: 'utf-16le', lossy: true })
+  expect(decodeFile(Buffer.from([0xFE, 0xFF, 0x00, 0x41, 0x00])).info).toMatchObject({ encoding: 'utf-16be', lossy: true })
+  for (const b of [[0xC7, 0xD1, 0xB1, 0xDB], [0xFF, 0xFE, 0x41, 0x00], [0xFE, 0xFF, 0x00, 0x41]]) {
+    expect('lossy' in decodeFile(Buffer.from(b)).info).toBe(false)
+  }
+})
 test('BOM UTF-8에 잘못된 바이트가 있으면 lossy 표시', () => {
   const { text, info } = decodeFile(Buffer.concat([bom, Buffer.from([0x61, 0xFF])]))
   expect(text).toBe('a\uFFFD'); expect(info).toMatchObject({ encoding: 'utf8', bom: true, lossy: true })

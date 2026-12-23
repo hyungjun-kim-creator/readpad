@@ -103,10 +103,18 @@ test('목차를 누르면 그 위치로 간다 (뷰어)', async () => {
 })
 
 test('접힌 곳 안의 제목도 목차로 갈 수 있다', async () => {
-  const { page, link, seen, close } = await start({ 'a.md': `${long}\n<details><summary>접음</summary>\n\n## 숨은\n\n</details>\n\n${long}` })
+  const { page, tab, link, current, seen, close } = await start({ 'b.md': '나\n', 'a.md': `${long}\n<details><summary>접음</summary>\n\n## 숨은\n\n</details>\n\n${long}` })
   await link('숨은').click()
   await settle(page)
   expect(await seen('숨은')).toBe(true)
+  expect(await current()).toEqual(['숨은'])
+  // drawn anew, the place is closed again
+  await tab('b.md').click()
+  await tab('a.md').click()
+  await settle(page)
+  expect(await page.locator('#preview details').getAttribute('open')).toBe(null)
+  expect(await current()).toHaveLength(1)
+  expect(await current()).not.toEqual(['숨은'])
   await close()
 })
 
