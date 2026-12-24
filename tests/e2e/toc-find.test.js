@@ -470,7 +470,7 @@ test('목차, 상태 줄, 찾기 창의 빈 곳을 눌러도 초점은 그대로
     expect(await focused()).toBe('preview-pane')
   }
   await page.keyboard.press('Control+f')
-  for (const click of [emptyToc, () => status.click(), () => findbar.click({ position: { x: 300, y: 10 } }), () => page.locator('.find-count').click()]) {
+  for (const click of [emptyToc, () => status.click(), () => findbar.click({ position: { x: 3, y: 20 } }), () => page.locator('.find-count').click()]) {
     await click()
     expect(await focused()).toBe('findbar INPUT')
   }
@@ -770,14 +770,94 @@ test('확대가 한 번 실패해도 다음 확대는 된다', async () => {
   await close()
 })
 
+async function resize({ app, page }, width, height) {
+  await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), [width, height])
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(width)
+}
+
+test('찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
+  const para = '바늘 가나 다라마 바사아 자차 카타파하 '.repeat(6)
+  // at the right end of the first line, at the far end of wide code, and all over long lines
+  const doc = ['<p align="right">바늘</p>', para, para, `\`\`\`\n${'x '.repeat(300)}바늘\n\`\`\``, para, para, '끝\n\n'.repeat(30)].join('\n\n')
+  const s = await start({ 'a.md': doc })
+  const { page, count, close } = s
+  // inside the pane, apart from the bar, and not cut off by a box that scrolls sideways
+  const seen = () => page.evaluate(() => {
+    const [range] = CSS.highlights.get('find-current')
+    const r = range.getBoundingClientRect()
+    const bar = document.querySelector('body > #findbar').getBoundingClientRect()
+    const pane = document.querySelector('body > #workspace > #preview-pane').getBoundingClientRect()
+    const apart = r.right <= bar.left || r.left >= bar.right || r.top >= bar.bottom || r.bottom <= bar.top
+    return apart && r.top >= pane.top && r.bottom <= pane.bottom &&
+      document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === range.startContainer.parentElement
+  })
+  // moves the view so that the match is behind the bar, if the document scrolls that far
+  const hide = (i) => page.evaluate((i) => {
+    const range = [...CSS.highlights.get('find')][i]
+    const code = range.startContainer.parentElement.closest('pre')
+    if (code) code.scrollLeft = 0
+    document.querySelector('body > #workspace > #preview-pane').scrollTop += range.getBoundingClientRect().top - 100
+  }, i)
+
+  for (const [width, height] of [[1100, 800], [400, 600]]) {
+    await resize(s, width, height)
+    await page.keyboard.press('Escape')
+    await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = 0 })
+    await page.keyboard.press('Control+f')
+    await page.locator('#findbar input').fill('바늘')
+    const n = Number((await count()).split('/')[1])
+    expect(n).toBe(26)
+    const covered = []
+    const check = async (how) => { if (!await seen()) covered.push(`${width} ${how} ${await count()}`) }
+    await check('open')   // on the first line, with nothing to scroll back
+    for (let i = 0; i < n; i++) {
+      await page.keyboard.press('Enter')
+      await check('Enter')
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      await hide(i)
+      await page.keyboard.press('Shift+Enter')
+      await check('Shift+Enter')
+    }
+    expect(covered).toEqual([])
+  }
+  await close()
+})
+
 test('상태 안내가 찾기 창을 가리지 않는다', async () => {
-  const { page, findbar, close } = await start({ 'a.md': '[기타](mailto:a@b.c)\n' })
-  await page.keyboard.press('Control+f')
-  await page.locator('#preview').getByRole('link', { name: '기타' }).click()
+  const s = await start({ 'a.md': '[기타](mailto:a@b.c)\n' })
+  const { page, findbar, close } = s
   const status = page.locator('body > #statusbar')
-  await expect.poll(() => status.textContent()).toContain('열 수 없는 링크')
-  const [above, bar] = [await status.boundingBox(), await findbar.boundingBox()]
-  expect(above.y + above.height).toBeLessThanOrEqual(bar.y + 0.5)
+  await page.keyboard.press('Control+f')
+  for (const size of [null, [400, 300]]) {
+    if (size) await resize(s, ...size)
+    await page.locator('#preview').getByRole('link', { name: '기타' }).click()
+    await expect.poll(() => status.textContent()).toContain('열 수 없는 링크')
+    const [a, b] = [await status.boundingBox(), await findbar.boundingBox()]
+    expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
+  }
+  await close()
+})
+
+test('가장 작은 창에서도 찾기 창의 버튼을 누를 수 있다', async () => {
+  // the message about this link is tall enough to reach the bar
+  const s = await start({ 'a.md': `[긴 주소](mailto:${'a'.repeat(400)}@b.c)\n\n바늘 바늘\n` })
+  const { page, findbar, count, close } = s
+  await resize(s, 400, 300)
+  await page.locator('#preview').getByRole('link', { name: '긴 주소' }).click()
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  const controls = await findbar.locator('input, button').all()
+  expect(controls).toHaveLength(4)
+  for (const control of controls) {
+    expect(await control.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight &&
+        document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el
+    })).toBe(true)
+  }
+  await findbar.getByRole('button', { name: '다음' }).click()
+  expect(await count()).toBe('2/2')
   await close()
 })
 

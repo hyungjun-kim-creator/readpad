@@ -144,11 +144,11 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       return jumpTo(articleEl.querySelector(`[id=${name}], a[name=${name}]`))
     },
 
-    // Scrolls only as far as needed to show the range: a match of the search.
-    showRange(range) {
+    // Scrolls only if the range, a match of the search, is out of view or under cover.
+    showRange(range, cover) {
       const start = range.startContainer.parentElement
       if (!start.checkVisibility()) unfold(start)
-      // wide code and tables scroll sideways by themselves
+      // wide code and tables scroll sideways by themselves; first, as that can bring the range under cover
       for (let el = start; el !== paneEl; el = el.parentElement) {
         if (el.scrollWidth <= el.clientWidth) continue
         const box = el.getBoundingClientRect()
@@ -156,10 +156,12 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
         if (left < box.left || right > box.right) el.scrollLeft += left - box.left - el.clientWidth / 2
       }
       const pane = paneEl.getBoundingClientRect()
-      const { top, bottom } = range.getBoundingClientRect()
-      if (top >= pane.top && bottom <= pane.bottom) return
+      const { top, bottom, left, right } = range.getBoundingClientRect()
+      const covered = top < cover?.bottom && bottom > cover.top && left < cover.right && right > cover.left
+      if (top >= pane.top && bottom <= pane.bottom && !covered) return
       setTarget(null)
-      paneEl.scrollTop += top - pane.top - paneEl.clientHeight / 3
+      // a third down the pane, but not behind cover in a low window
+      paneEl.scrollTop += top - Math.max(pane.top + paneEl.clientHeight / 3, (cover?.bottom ?? 0) + 8)
     },
   }
 }

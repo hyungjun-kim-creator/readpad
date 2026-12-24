@@ -22,7 +22,10 @@ const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
 const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: previewScrolled })
 const toc = createToc(tocEl, { onJump: (heading) => jumped(preview.scrollToHeading(heading.id)) })
-const findbar = createFindbar(findbarEl, previewEl, { reveal: preview.showRange, onClose: () => shownTab && focusDocument() })
+const findbar = createFindbar(findbarEl, previewEl, {
+  reveal: (range) => preview.showRange(range, findbarEl.getBoundingClientRect()),
+  onClose: () => shownTab && focusDocument(),
+})
 const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: editorScrolled })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
 const getRecent = async () => (await api.getSettings()).recent

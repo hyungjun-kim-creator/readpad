@@ -61,7 +61,7 @@ export function findMatches(root, query) {
   return ranges
 }
 
-// The bar at the bottom that searches root, which fills its scrolling parent.
+// The floating bar that searches root, which fills its scrolling parent.
 export function createFindbar(el, root, { reveal, onClose }) {
   const create = (tag, props) => Object.assign(document.createElement(tag), props)
   const input = create('input', { type: 'text', ariaLabel: '찾기', placeholder: '찾기', spellcheck: false })
