@@ -244,8 +244,8 @@ function startBounds({ x, y, width, height }) {
 function createWindow() {
   win = new BrowserWindow({
     ...startBounds(settings.window),
-    // --bg in styles.css, so that a dark start does not flash white
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1117' : '#ffffff',
+    // --paper in styles.css, so that a dark start does not flash white
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#26282c' : '#ffffff',
     webPreferences: {
       preload: path.join(import.meta.dirname, '../preload/preload.cjs'),
       contextIsolation: true,

@@ -32,6 +32,11 @@ test('도우미: 대화상자를 버튼 글자로 답하고 호출을 기록하�
   expect(await s.app.evaluate(({ app }) => app.getPath('userData'))).toBe(userData)
   // the stylesheet loads under the CSP on a file:// page
   expect(await s.page.evaluate(() => getComputedStyle(document.body).marginTop)).toBe('0px')
+  // and so does the font
+  expect(await s.page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].find((f) => f.family.includes('Pretendard'))?.status
+  })).toBe('loaded')
   await patchDialogs(s.app, { ask: ['저장 안 함'], save: ['C:\\x.md', null], open: [['C:\\a.md']] })
   const results = await s.app.evaluate(async ({ dialog, BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0]
