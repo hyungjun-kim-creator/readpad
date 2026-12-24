@@ -26,13 +26,13 @@
 
 - 설치본이 아니고, PC를 막 켠 직후도 아니다. 설정이 빈 임시 사용자 폴더를 썼고, 프로세스가 만들어진 때부터 잰다.
 
-### Readpad 화면을 입힌 뒤 (2026-12-24): 통과
+### Readpad 화면을 입힌 뒤 (2026-12-25, 최종 검토의 수정까지 넣은 뒤): 통과
 
 대상: `release/win-unpacked/Readpad.exe`. 문서와 재는 방법은 위의 최종 측정과 같다(제목 101개, 17,132바이트, 목차 켬).
 
 | 회차 | 1 | 2 | 3 | 4 | 5 | 중앙값 |
 |---|---|---|---|---|---|---|
-| ms | 462 | 461 | 534 | 425 | 546 | **462** |
+| ms | 607 | 596 | 463 | 437 | 459 | **463** |
 
 - 설치본이 아니고, PC를 막 켠 직후도 아니다. 다섯 번씩만 잰 것이라 513과의 차이를 빨라졌다고 보지는 않는다.
 
@@ -46,7 +46,7 @@
 
 최종 빌드(2026-12-24): `release/mdfile Setup 0.1.0.exe`, 121,786,178 바이트. 역시 만들기만 했고 실행하지 않았다.
 
-Readpad 빌드(2026-12-24): `release/Readpad Setup 0.1.0.exe`, 123,961,103 바이트. 만들기만 했고 실행하지 않았다. 옛 `mdfile Setup 0.1.0.exe` 와 `.blockmap` 은 지웠다.
+Readpad 빌드(2026-12-25): `release/Readpad Setup 0.1.0.exe`, 123,961,567 바이트. 만들기만 했고 실행하지 않았다. 옛 `mdfile Setup 0.1.0.exe` 와 `.blockmap` 은 지웠다.
 
 - `Readpad.exe` 의 아이콘(크기 8개)은 `brand/icon/readpad.ico` 와 같다.
 - 설치 파일 안의 `resources/markdown-file.ico` 는 `brand/icon/markdown-file.ico` 와 같다. 설치할 때 넣는 파일이라 `release/win-unpacked` 에는 없다.
