@@ -126,7 +126,9 @@ export function renderMarkdown(src) {
   const html = DOMPurify.sanitize(box + md.renderer.render(tokens, md.options, env), {
     // svg, srcset, poster and background would load files without passing resolveImageSrc (network shares).
     FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'svg'],
-    FORBID_ATTR: ['style', 'srcset', 'poster', 'background'],
+    // The popover ones open a box above everything, and tabindex puts a document before the tabs.
+    FORBID_ATTR: ['style', 'srcset', 'poster', 'background',
+      'popover', 'popovertarget', 'popovertargetaction', 'command', 'commandfor', 'tabindex'],
     ALLOWED_URI_REGEXP: URI,
   })
   return { html, headings }

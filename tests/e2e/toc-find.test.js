@@ -949,6 +949,103 @@ test('찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
   await close()
 })
 
+test('탭을 바꾸거나 다시 불러온 뒤에도 찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
+  // Every other match is at the right edge, where the bar is. The ones between are beside it or behind its left end,
+  // and some lie where only the longer count of this document makes the bar reach.
+  const lines = Array.from({ length: 1200 }, (_, i) => `<p align="right">바늘${i % 2 ? '' : 'i'.repeat(80 + (i / 2 % 6) * 8)}</p>`)
+  const { page, path, tab, count, close } = await start({ 'b.md': '바늘\n', 'a.md': [...lines, '끝'].join('\n\n') })
+  const pane = page.locator('#preview-pane')
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  // the matches down to the current one that can be read, and where the view is
+  const state = () => page.evaluate(() => {
+    const bar = document.querySelector('body > #findbar').getBoundingClientRect()
+    const pane = document.querySelector('body > #workspace > #preview-pane')
+    const view = pane.getBoundingClientRect()
+    const [current] = CSS.highlights.get('find-current')
+    const all = [...CSS.highlights.get('find')]
+    const number = all.findIndex((r) => r.startContainer === current.startContainer)
+    const readable = all.slice(0, number + 1).flatMap((range, i) => {
+      const r = range.getBoundingClientRect()
+      const beside = r.bottom > view.top && (r.right <= bar.left || r.left >= bar.right)
+      return r.top < view.bottom && (r.top >= bar.bottom || beside) ? [i] : []
+    })
+    return { number, readable, top: pane.scrollTop }
+  })
+  const wrong = []
+  const check = async (how, top) => {
+    await settle(page)
+    const s = await state()
+    if (s.readable.join() !== String(s.number)) wrong.push(`${how}: ${s.number}, readable ${s.readable}`)
+    near(s.top, top, 2)
+  }
+  for (let i = 0; i < 14; i++) {
+    const top = 44000 + i * 36   // over twelve lines
+    await pane.evaluate((el, top) => { el.scrollTop = top }, top)
+    await settle(page)
+    await tab('b.md').click()
+    expect(await count()).toBe('1/1')
+    await tab('a.md').click()
+    expect(await count()).toMatch(/\/1200$/)
+    await check(`tab ${top}`, top)
+  }
+  // the current match itself is moved behind the bar before the document is loaded anew
+  await page.keyboard.press('Control+f')
+  for (let i = 0; i < 2; i++) {
+    do await page.keyboard.press('Enter')
+    while ((await state()).number % 2 === 0)
+    const top = await pane.evaluate((el) => {
+      const [range] = CSS.highlights.get('find-current')
+      return el.scrollTop += range.getBoundingClientRect().top - document.querySelector('body > #findbar').getBoundingClientRect().top - 8
+    })
+    await settle(page)
+    fs.writeFileSync(path('a.md'), [...lines, `끝 ${i}`].join('\n\n'))   // as long as before: the view stays
+    await expect.poll(() => page.locator('#preview > p').last().textContent()).toBe(`끝 ${i}`)
+    await check(`reload ${i}`, top)
+  }
+  expect(wrong).toEqual([])
+  await close()
+})
+
+test('찾기 창이 열려 있을 때 목차나 위치 링크로 간 제목은 그 밑에 놓이지 않는다', async () => {
+  const s = await start({ 'b.md': '나\n', 'a.md': long.replace('문단 40', '[다음](#제목-41-넓은-제목-넓은-제목-넓은-제목)').replaceAll(/제목 \d+/g, '$& 넓은 제목 넓은 제목 넓은 제목') })
+  const { page, tab, close } = s
+  const pane = page.locator('#preview-pane')
+  const title = (i) => `제목 ${i} 넓은 제목 넓은 제목 넓은 제목`
+  // how far below the bar the heading starts
+  const below = (i) => page.getByRole('heading', { name: title(i), exact: true }).evaluate((el) =>
+    el.getBoundingClientRect().top - document.querySelector('body > #findbar').getBoundingClientRect().bottom)
+  for (const size of [[1100, 800], [400, 600]]) {
+    await resize(s, ...size)
+    await page.keyboard.press('Control+f')
+    await s.link(title(40)).click()
+    await settle(page)
+    near(await below(40), 8)
+    expect(await s.current()).toEqual([title(40)])
+    // it stays the current one and in sight
+    await pane.evaluate((el) => { el.scrollTop += 10 })
+    await settle(page)
+    expect(await s.current()).toEqual([title(40)])
+    await page.locator('#preview').getByRole('link', { name: '다음' }).click()
+    await settle(page)
+    near(await below(41), 8)
+    await page.keyboard.press('Control+Shift+O')
+    await page.keyboard.press('Control+Shift+O')
+    await tab('b.md').click()
+    await tab('a.md').click()
+    await settle(page)
+    near(await below(41), 8)
+    expect(await s.current()).toEqual([title(41)])
+    // without the bar at the very top, as ever
+    await page.keyboard.press('Escape')
+    await s.link(title(40)).click()
+    await settle(page)
+    near(await page.getByRole('heading', { name: title(40), exact: true }).evaluate((el) =>
+      el.getBoundingClientRect().top - document.getElementById('preview-pane').getBoundingClientRect().top), 0)
+  }
+  await close()
+})
+
 test('상태 안내가 찾기 창을 가리지 않는다', async () => {
   const s = await start({ 'a.md': '[기타](mailto:a@b.c)\n' })
   const { page, findbar, close } = s

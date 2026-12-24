@@ -4,7 +4,7 @@ import { lineToOffset, offsetToLine } from './sync.js'
 
 export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
   let lineCount = 0
-  // Where the view was last sent: {line} or {el}. Images that load later change the layout,
+  // Where the view was last sent: {line}, or {el} with room above it. Images that load later change the layout,
   // so the view is sent there again until the user scrolls.
   let target = null
   let sentTo = 0
@@ -28,10 +28,10 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     for (let box = el.closest('details'); box; box = box.parentElement.closest('details')) box.open = true
   }
 
-  function jumpTo(el) {
+  function jumpTo(el, room) {
     if (!el) return null
     unfold(el)
-    setTarget({ el })
+    setTarget({ el, room })
     return headingEls.find((h) => h.el === el)?.id ?? null
   }
 
@@ -44,7 +44,7 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
 
   function applyTarget() {
     if (!target) return
-    paneEl.scrollTop = target.el ? offsetOf(target.el) : lineToOffset(anchors(), target.line)
+    paneEl.scrollTop = target.el ? offsetOf(target.el) - target.room : lineToOffset(anchors(), target.line)
     sentTo = paneEl.scrollTop
   }
 
@@ -93,7 +93,7 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     getTopLine() {
       dropTargetIfScrolled()   // the scroll event may still be on its way
       if (Number.isFinite(target?.line)) return target.line
-      return offsetToLine(anchors(), target?.el ? offsetOf(target.el) : paneEl.scrollTop)
+      return offsetToLine(anchors(), target?.el ? offsetOf(target.el) - target.room : paneEl.scrollTop)
     },
 
     // scrollToLine(Infinity) still holds
@@ -134,14 +134,14 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
 
     scrollToLine(line) { setTarget({ line }) },
 
-    // Both jumps return the id of the heading they went to, if it is one of the list.
-    scrollToHeading(id) {
-      return jumpTo(headingEls.find((h) => h.id === id)?.el)
+    // Both jumps leave room pixels free above, and return the id of the heading they went to, if it is one of the list.
+    scrollToHeading(id, room) {
+      return jumpTo(headingEls.find((h) => h.id === id)?.el, room)
     },
 
-    scrollToId(id) {
+    scrollToId(id, room) {
       const name = `"${CSS.escape(id)}"`
-      return jumpTo(articleEl.querySelector(`[id=${name}], a[name=${name}]`))
+      return jumpTo(articleEl.querySelector(`[id=${name}], a[name=${name}]`), room)
     },
 
     // Scrolls only if the range, a match of the search, is out of view or under cover.

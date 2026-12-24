@@ -103,6 +103,13 @@ test('img src 말고 다른 길로 파일을 불러오는 것은 제거한다', 
     '<table background="//srv/b.png"><tr><td>x</td></tr></table>\n\n<svg><image href="//srv/c.png"/></svg>')
   expect(d.querySelector('[srcset], [poster], [background], svg, image')).toBe(null)
 })
+test('문서는 떠 있는 창을 열거나 Tab 순서를 바꾸지 못한다', () => {
+  const d = dom('<dialog open popover="manual">글</dialog>\n\n<div popover id="a">상자</div>\n\n<p tabindex="1">문단</p>\n\n' +
+    '<input type="button" popovertarget="a">\n\n' +
+    '<input type="checkbox" popovertarget="a" popovertargetaction="show" command="show-popover" commandfor="a">')
+  expect(d.querySelector('[popover], [popovertarget], [popovertargetaction], [command], [commandfor], [tabindex], [type=button]')).toBe(null)
+  for (const part of ['글', '상자', '문단']) expect(d.textContent).toContain(part)
+})
 test.each(['title', 'textarea', 'style', 'xmp', 'iframe', 'noembed', 'noframes', 'noscript', 'script', 'plaintext', 'template', 'select', 'svg', 'math'])(
   '닫지 않은 <%s> 언급 뒤의 내용이 사라지지 않는다', (tag) => {
     for (const mention of [`<${tag}>`, `<${tag.toUpperCase()} a="1">`]) {

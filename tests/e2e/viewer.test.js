@@ -329,6 +329,32 @@ test('문서 안의 id가 프로그램 화면과 겹쳐도 된다', async () => 
   await close()
 })
 
+test('문서 안의 창은 탭, 메뉴, 스위치, 목차를 덮지 못한다', async () => {
+  const text = '글 '.repeat(5000)
+  const after = '\n\n## 제목\n\n## 제목\n\n## 제목\n'   // for contents entries at the height of the box
+  const { page, active, close } = await start(['button.md', 'dialog.md', 'fixed.md'], {
+    'dialog.md': `# 처음\n\n<dialog open>${text}</dialog>${after}`,
+    'fixed.md': `# 처음\n\n<dialog open popover="manual">${text}</dialog>${after}`,
+    'button.md': `# 처음\n\n<div id="box" popover>${text}</div><input type="button" popovertarget="box" value="펼치기">` +
+      '<input type="checkbox" popovertarget="box" command="show-popover" commandfor="box">' + after,
+  })
+  for (const name of ['button.md', 'dialog.md', 'fixed.md']) {
+    await page.keyboard.press('Control+Tab')
+    await expect.poll(() => active.textContent()).toBe(name)
+    if (name === 'button.md') await page.locator('#preview input').evaluateAll((els) => els.forEach((el) => el.click()))
+    else expect(await page.locator('#preview dialog').isVisible()).toBe(true)
+    expect.soft(await page.evaluate(() => {
+      const own = document.querySelectorAll('body > #titlebar [aria-selected=true], body > #topbar > #menubar > button, ' +
+        'body > #topbar > #mode-switch > button, body > #workspace > #toc > a')
+      return [...own].map((el) => {
+        const r = el.getBoundingClientRect()
+        return `${el.textContent}${el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) ? '' : ' 덮임'}`
+      })
+    }), name).toEqual([name, '파일', '편집', '보기', '도움말', '뷰어', '편집', '처음', '제목', '제목', '제목'])
+  }
+  await close()
+})
+
 test('정렬을 지킨다', async () => {
   const { page, close } = await start(['align.md'], {
     'align.md': '| a | b | c |\n|:-:|-:|---|\n| 1 | 2 | 3 |\n\n<h1 align="center">제목</h1>\n\n<p align="center">문단</p>\n\n' +

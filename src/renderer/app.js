@@ -21,7 +21,7 @@ const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl
 const store = createTabStore(refresh)
 const files = createFiles({ store, ask: api.ask, status: showStatus })
 const preview = createPreview(previewPaneEl, previewEl, { onLink: followLink, onScroll: previewScrolled })
-const toc = createToc(tocEl, { onJump: (heading) => jumped(preview.scrollToHeading(heading.id)) })
+const toc = createToc(tocEl, { onJump: (heading) => jumped(preview.scrollToHeading(heading.id, coveredRoom())) })
 const findbar = createFindbar(findbarEl, previewEl, {
   reveal: (range) => preview.showRange(range, findbarEl.getBoundingClientRect()),
   onClose: () => shownTab && focusDocument(),
@@ -166,7 +166,12 @@ async function followLink(link, href) {
 }
 
 function goToId(id) {
-  jumped(preview.scrollToId(id))
+  jumped(preview.scrollToId(id, coveredRoom()))
+}
+
+// The height at the top of the preview that the find bar takes. Closed, it has no place, and the result is 0.
+function coveredRoom() {
+  return Math.max(findbarEl.getBoundingClientRect().bottom + 8 - previewPaneEl.getBoundingClientRect().top, 0)
 }
 
 // A tab keeps the heading it jumped to (chosen), current until the user scrolls,
@@ -241,7 +246,7 @@ function currentHeading() {
   // The side that follows can be at its end early, being the shorter one. An editor with nothing to scroll leads nothing.
   const byEditor = shownTab.editorLeads && editor.canScroll()
   if (byEditor ? editor.isScrolledToEnd() : preview.isAtEnd()) return headings.at(-1).id
-  return byEditor ? activeHeading(headings, editor.getTopLine(SLACK)) : preview.headingAtTop(SLACK)
+  return byEditor ? activeHeading(headings, editor.getTopLine(SLACK)) : preview.headingAtTop(coveredRoom() + SLACK)
 }
 
 function rememberView(tab) {

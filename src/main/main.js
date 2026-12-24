@@ -20,6 +20,7 @@ const REASONS = {
 
 const { READPAD_USER_DATA, READPAD_STARTUP_LOG } = process.env
 if (READPAD_USER_DATA) app.setPath('userData', READPAD_USER_DATA)
+app.setAppUserModelId('local.readpad')   // appId in package.json: the shortcuts have it, and the taskbar groups by it
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json')
 const allowList = createAllowList()

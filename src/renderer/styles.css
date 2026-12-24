@@ -369,6 +369,7 @@ body > #workspace {
     flex: 1 1 0;
     min-width: 0;
     overflow: auto;
+    contain: paint;   /* or an open <dialog> of a document would lie over the tabs and menus */
     outline: none;
 
     > #preview {

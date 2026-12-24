@@ -3,6 +3,7 @@
   "productName": "Readpad",
   "version": "0.1.0",
   "private": true,
+  "author": "Readpad",
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {

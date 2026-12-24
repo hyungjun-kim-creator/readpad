@@ -96,6 +96,13 @@ export function createFindbar(el, root, { reveal, onClose }) {
     return box?.bottom > top && box.top < bottom
   }
 
+  // starts below the bar, or is in view beside it
+  function isClear(range) {
+    const box = range.getBoundingClientRect()
+    const bar = el.getBoundingClientRect()
+    return box.top >= bar.bottom || (inView(range) && (box.right <= bar.left || box.left >= bar.right))
+  }
+
   // the first match that reaches below y, a height in the window
   const firstBelow = (y) => Math.max(ranges.findIndex((r) => r.getBoundingClientRect().bottom > y), 0)
 
@@ -164,12 +171,14 @@ export function createFindbar(el, root, { reveal, onClose }) {
     close,
     // another document: its current match is not the one with the same number
     forget() { index = -1 },
-    // after the preview was drawn anew: the current match stays if it is in view
+    // After the preview was drawn anew: the current match stays if it can be seen.
+    // The view does not move here, so another one must not lie under the bar.
     refresh() {
       left = null   // the mark may be gone with the old text
       if (el.hidden) return
       search()
-      if (!inView(ranges[index])) index = firstBelow(pane.getBoundingClientRect().top)
+      count.textContent = `${ranges.length}/${ranges.length}`   // the bar at its widest
+      if (!inView(ranges[index]) || !isClear(ranges[index])) index = Math.max(ranges.findIndex(isClear), 0)
       showCurrent()
     },
   }
