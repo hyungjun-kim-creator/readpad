@@ -21,7 +21,7 @@
 
   :any-link {
     color: var(--link);
-    text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+    text-decoration: underline 1px color-mix(in srgb, currentColor 65%, transparent);
     text-underline-offset: 4px;
 
     &:hover { text-decoration-color: currentColor; }
@@ -108,9 +108,11 @@
     font-variant-numeric: tabular-nums;
   }
   th, td { padding: 9px 28px 9px 0; border-bottom: 1px solid var(--line); }
+  :is(th, td) > ol { padding-inline-start: 32px; }   /* the table cuts off what sticks out: room for three digits */
   th { color: var(--soft); font-size: 13.5px; font-weight: 600; }
   th:not([align]) { text-align: inherit; }   /* from the row, which may have an align attribute */
-  [bgcolor] { color-scheme: light; color: var(--ink); }   /* chosen for dark text on a light page */
+  /* chosen for dark text on a light page. shortcut: a dark fill gets dark text too, until someone needs one */
+  :is(table, thead, tbody, tfoot, tr, th, td)[bgcolor]:not([bgcolor=''], [bgcolor='transparent' i]) { color-scheme: light; color: var(--ink); }
 
   img, video, audio, canvas { max-width: 100%; }
   img { object-fit: contain; }   /* one with only a height that is wider than the page */

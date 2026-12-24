@@ -151,15 +151,21 @@ test('가장 작은 창에서도 메뉴와 스위치를 누를 수 있다', asyn
   }
   expect(end).toBeLessThanOrEqual(size.width)
 
-  await openMenu(page, '파일')
   const menu = page.locator('#menubar [role=menu]')
-  const box = await rect(menu)
-  expect(box.right).toBeLessThanOrEqual(size.width)
-  expect(box.bottom).toBeLessThanOrEqual(size.height)
-  await menu.hover()
-  await page.mouse.wheel(0, 1000)
-  const last = menu.locator('[role=menuitem]').last()
-  await expect.poll(async () => (await rect(last)).bottom).toBeLessThanOrEqual(box.bottom)
+  for (const label of ['편집', '보기', '도움말', '파일']) {
+    await page.keyboard.press('Escape')
+    await openMenu(page, label)
+    const box = await rect(menu)
+    expect(box.left, label).toBeGreaterThanOrEqual(0)
+    expect(box.right, label).toBeLessThanOrEqual(size.width)
+    expect(box.bottom, label).toBeLessThanOrEqual(size.height)
+    await menu.hover()
+    const last = menu.locator('[role^=menuitem]').last()
+    await expect.poll(async () => {
+      await page.mouse.wheel(0, 1000)   // again: one right after the menu opened can be lost
+      return (await rect(last)).bottom
+    }, label).toBeLessThanOrEqual(box.bottom)
+  }
 
   // also in a scrolled menu the submenu starts beside its item
   const recent = menu.locator('[data-submenu]')
@@ -167,5 +173,33 @@ test('가장 작은 창에서도 메뉴와 스위치를 누를 수 있다', asyn
   await expect.poll(() => menu.count()).toBe(2)
   const first = menu.nth(1).locator('[role=menuitem]').first()
   await expect.poll(async () => Math.abs((await rect(first)).top - (await rect(recent)).top)).toBeLessThanOrEqual(1)
+  await close()
+})
+
+test('고대비에서도 켜진 것이 구별된다', async () => {
+  const { page, close } = await start({ 'a.md': '가\n', 'b.md': '# 나\n\n## 다\n' })
+  await page.emulateMedia({ forcedColors: 'active' })
+  // its background and its four borders, as far as they stand out from the page
+  const look = (selector) => page.locator(selector).first().evaluate((el) => {
+    const rgb = (color) => color.match(/[\d.]+/g).slice(0, 3).join()
+    const page = rgb(getComputedStyle(document.querySelector('body > #workspace')).backgroundColor)
+    const seen = (color) => (/^rgba.*, 0\)$/.test(color) || rgb(color) === page ? 'none' : rgb(color))
+    const style = getComputedStyle(el)
+    return [style.backgroundColor, ...['Top', 'Right', 'Bottom', 'Left']
+      .map((side) => (parseFloat(style[`border${side}Width`]) ? style[`border${side}Color`] : 'rgba(0, 0, 0, 0)'))].map(seen)
+  })
+  await expect.poll(() => page.locator('#toc a[aria-current=true]').count()).toBe(1)
+  const same = []
+  for (const [on, off] of [
+    ['#tabstrip [aria-selected=true]', '#tabstrip [aria-selected=false]'],
+    ['#mode-switch [aria-pressed=true]', '#mode-switch [aria-pressed=false]'],
+    ['#toc a[aria-current=true]', '#toc a:not([aria-current])'],
+  ]) if (String(await look(on)) === String(await look(off))) same.push(on)
+  expect(same).toEqual([])
+
+  await page.keyboard.press('Control+w')
+  await page.keyboard.press('Control+w')
+  await page.locator('#empty-open').waitFor()
+  for (const button of ['#empty-open', '#empty-new']) expect((await look(button)).slice(1), button).not.toContain('none')
   await close()
 })

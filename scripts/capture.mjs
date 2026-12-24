@@ -52,6 +52,8 @@ const SHOTS = [
   ...['light', 'dark'].flatMap((theme) => Object.keys(SCREENS)
     .map((screen) => ({ name: `${theme}-${screen}`, screen, theme, width: 1100, height: 800 }))),
   ...['empty', 'view', 'find', 'edit'].map((screen) => ({ name: `narrow-${screen}`, screen, width: 400, height: 600 })),
+  // the high contrast mode of Windows
+  ...['empty', 'view', 'find', 'edit', 'menu'].map((screen) => ({ name: `contrast-${screen}`, screen, theme: 'dark', forcedColors: 'active', width: 1100, height: 800 })),
   // zoomed to 150%: 1100x800 on the screen
   { name: 'large-view', screen: 'view', width: 733, height: 533, scale: 1.5 },
 ]
@@ -65,8 +67,8 @@ const settle = (page) => page.evaluate(async () => {
 })
 
 async function take(browser, shot, out, errors) {
-  const { name, screen, theme = 'light', width, height, scale = 1 } = shot
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme })
+  const { name, screen, theme = 'light', forcedColors = 'none', width, height, scale = 1 } = shot
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, forcedColors })
   page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`))
   page.on('console', (message) => { if (message.type() === 'error') errors.push(`${name}: ${message.text()}`) })
   await page.addInitScript((settings) => {

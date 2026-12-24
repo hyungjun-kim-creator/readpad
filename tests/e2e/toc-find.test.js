@@ -64,6 +64,8 @@ async function start(files, open = Object.keys(files), userData) {
 }
 
 const near = (actual, expected, by = 6) => expect(Math.abs(actual - expected), `${actual} should be ${expected}±${by}`).toBeLessThanOrEqual(by)
+// Asked before what a key press from outside, into the open test window, would spoil.
+const untouched = async ({ tabs }) => expect(await tabs.allTextContents(), '원문이 바뀌었다: 밖에서 누른 키?').toEqual(['a.md'])
 const settle = async (page) => {
   for (let i = 0; i < 4; i++) await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 }
@@ -900,7 +902,7 @@ test('찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
   // at the right end of the first line, at the far end of wide code, and all over long lines
   const doc = ['<p align="right">바늘</p>', para, para, `\`\`\`\n${'x '.repeat(300)}바늘\n\`\`\``, para, para, '끝\n\n'.repeat(30)].join('\n\n')
   const s = await start({ 'a.md': doc })
-  const { page, count, close } = s
+  const { page, input, count, close } = s
   // inside the pane, apart from the bar, and not cut off by a box that scrolls sideways
   const seen = () => page.evaluate(() => {
     const [range] = CSS.highlights.get('find-current')
@@ -924,11 +926,14 @@ test('찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
     await page.keyboard.press('Escape')
     await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = 0 })
     await page.keyboard.press('Control+f')
-    await page.locator('#findbar input').fill('바늘')
+    await input.fill('바늘')
     const n = Number((await count()).split('/')[1])
     expect(n).toBe(26)
     const covered = []
-    const check = async (how) => { if (!await seen()) covered.push(`${width} ${how} ${await count()}`) }
+    const check = async (how) => {
+      expect(await input.inputValue(), '찾는 말이 바뀌었다: 밖에서 누른 키?').toBe('바늘')
+      if (!await seen()) covered.push(`${width} ${how} ${await count()}`)
+    }
     await check('open')   // on the first line, with nothing to scroll back
     for (let i = 0; i < n; i++) {
       await page.keyboard.press('Enter')
@@ -1000,9 +1005,11 @@ test('찾기와 바꾸기 줄은 두 줄로 놓이고 겹치지 않는다', asyn
   const { page, toggle, close } = s
   await toggle('edit')
   await page.keyboard.press('Control+h')
-  for (const width of [1100, 720]) {
+  // the second one leaves the pane just above the 420px from which on the rows are a grid
+  for (const width of [1100, 1040, 720]) {
     await resize(s, width, 800)
     const { pane, controls } = await panelControls(page)
+    if (width === 1040) near(pane.right - pane.left, 424, 3)
     const all = Object.entries(controls)
     expect(all).toHaveLength(11)
     for (const [i, [name, a]] of all.entries()) {
@@ -1141,6 +1148,7 @@ test('미리보기를 스크롤하면 편집기가 먼저 끝에 닿아도 미�
   await toggle('edit')
   await scrollPreviewTo('큰 제목 30')
   await settle(page)
+  await untouched(s)
   expect(await editorAtEnd(page)).toBe(true)
   expect(await previewLeft(page)).toBeGreaterThan(1000)
   expect(await current()).toEqual(['큰 제목 30'])
@@ -1148,11 +1156,13 @@ test('미리보기를 스크롤하면 편집기가 먼저 끝에 닿아도 미�
     await page.keyboard.press('Control+Shift+O')
     await expect.poll(() => toc.isVisible()).toBe(visible)
     await settle(page)
+    await untouched(s)
     expect(await current()).toEqual(['큰 제목 30'])
   }
   await page.keyboard.press('Control+=')
   await expect.poll(zoom).toBeCloseTo(1.1, 2)
   await settle(page)
+  await untouched(s)
   expect(await current()).toEqual(['큰 제목 30'])
   await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await expect.poll(current).toEqual(['큰 제목 59'])
@@ -1168,6 +1178,7 @@ test('원문을 스크롤하면 미리보기가 먼저 끝에 닿아도 원문�
   const { page, current, toc, toggle, close } = s
   await toggle('edit')
   await scrollEditorTo(s, 15 * 15)   // depends on the heights in document.css
+  await untouched(s)
   expect(await previewLeft(page)).toBeLessThanOrEqual(2)
   expect(await editorAtEnd(page)).toBe(false)
   expect(await current()).toEqual(['제목 15'])
@@ -1175,6 +1186,7 @@ test('원문을 스크롤하면 미리보기가 먼저 끝에 닿아도 원문�
     await page.keyboard.press('Control+Shift+O')
     await expect.poll(() => toc.isVisible()).toBe(visible)
     await settle(page)
+    await untouched(s)
     expect(await current()).toEqual(['제목 15'])
   }
   await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = el.scrollHeight })

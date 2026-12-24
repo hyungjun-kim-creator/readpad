@@ -486,3 +486,20 @@ test('허용되지 않은 파일은 열 수 없다고 알린다', async () => {
   expect(await tabs.count()).toBe(0)
   await close()
 })
+
+test('선택한 글은 문서에서도 찾기 칸에서도 프로그램의 색이다', async () => {
+  const { page, close } = await start(['basic.md'])
+  await page.keyboard.press('Control+f')
+  const { wanted, seen } = await page.evaluate(() => {
+    const colors = ({ backgroundColor, color }) => [backgroundColor, color]
+    const el = document.createElement('div')
+    el.style.cssText = 'background: var(--select); color: var(--ink)'
+    document.body.append(el)
+    return {
+      wanted: colors(getComputedStyle(el)),
+      seen: ['#preview p', 'body > #findbar > input'].map((s) => colors(getComputedStyle(document.querySelector(s), '::selection'))),
+    }
+  })
+  expect(seen).toEqual([wanted, wanted])
+  await close()
+})

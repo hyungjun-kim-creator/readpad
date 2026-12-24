@@ -63,8 +63,6 @@ button, input {
   color: inherit;
 }
 
-::placeholder { color: var(--soft); }   /* the grey of the browser is hard to read on dark fields */
-
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
@@ -133,8 +131,9 @@ body > #titlebar {
       color: var(--soft);
       opacity: 0;   /* keeps its place, so that no tab changes its width */
 
-      /* drawn here, so that the text of a tab is only its title */
-      &::before { content: '✕'; font-size: 11px; line-height: 1; }
+      /* a cross: two turned lines. Borders, because forced colors take backgrounds away. */
+      &::before, &::after { content: ''; grid-area: 1 / 1; width: 11px; border-top: 1px solid; rotate: 45deg; }
+      &::after { rotate: -45deg; }
       &:hover { background: var(--hover); color: var(--ink); }
     }
   }
@@ -452,7 +451,7 @@ body > #workspace {
           white-space: nowrap;
 
           &:hover { background: var(--hover); }
-          > img { margin-top: 2px; }
+          > img { align-self: center; }
           > span { overflow: hidden; text-overflow: ellipsis; }
           > span:last-child { flex: none; max-width: 40%; color: var(--soft); }   /* a long name leaves the folder */
         }
@@ -473,8 +472,9 @@ body > #workspace > #editor-pane > .cm-editor {
   .cm-selectionBackground,
   &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--select); }
   .cm-activeLine { background: none; }
-  /* not a fill, or it would pass for the selection; CodeMirror has a green one of its own */
-  .cm-selectionMatch { background: none; outline: 1px solid var(--input-line); }
+  /* not fills, or they would pass for the selection; CodeMirror has green and red ones of its own */
+  .cm-selectionMatch, .cm-matchingBracket { background: none; outline: 1px solid var(--input-line); }
+  .cm-nonmatchingBracket { background: none; }
   .cm-searchMatch { background: var(--found); }
   .cm-searchMatch-selected { background: var(--found-now); }
   .cm-specialChar { color: var(--code-2); }
@@ -511,6 +511,8 @@ body > #workspace > #editor-pane > .cm-editor {
     padding: 0 10px;
     border: 1px solid var(--input-line);
     background: var(--paper);
+
+    &::placeholder { color: var(--soft); }
   }
 
   .cm-button {
@@ -521,6 +523,30 @@ body > #workspace > #editor-pane > .cm-editor {
     white-space: nowrap;
 
     &:hover { background: var(--btn-hover); }
+  }
+
+  /* "go to line", Ctrl+Alt+G */
+  .cm-dialog {
+    padding: 10px 40px 10px 12px;
+
+    label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+    .cm-textfield { width: 88px; max-width: 100%; }
+    > .cm-dialog-close {
+      top: auto;
+      right: 12px;
+      bottom: 12px;
+      width: 28px;
+      height: 28px;
+    }
+  }
+
+  .cm-dialog-close, .cm-search > [name='close'] {
+    border-radius: 4px;
+    background: none;
+    color: var(--soft);
+    font-size: 18px;
+
+    &:hover { background: var(--hover); color: var(--ink); }
   }
 
   /* CodeMirror writes the parts in another order: next, previous, all, the options, the second row, close. */
@@ -546,11 +572,6 @@ body > #workspace > #editor-pane > .cm-editor {
       grid-area: 1 / 7;
       position: static;
       height: 28px;
-      border-radius: 4px;
-      color: var(--soft);
-      font-size: 18px;
-
-      &:hover { background: var(--hover); color: var(--ink); }
     }
 
     > label {
@@ -563,7 +584,7 @@ body > #workspace > #editor-pane > .cm-editor {
       font-size: 13px;
 
       &:nth-of-type(3) { grid-column: 3 / -1; }
-      > input { flex: none; margin: 0; accent-color: var(--accent); }
+      > input { flex: none; margin: 0; accent-color: var(--accent); outline-offset: 2px; }   /* inside, the focus would hide the check mark */
     }
 
     @container (width < 420px) {
@@ -639,6 +660,7 @@ body > #findbar:not([hidden]) {
     outline-color: transparent;   /* not none: forced colors draw it */
 
     &:focus { border-bottom-color: var(--accent); }
+    &::placeholder { color: var(--soft); }   /* the grey of the browser is hard to read on dark fields */
   }
 
   > .find-count {
@@ -686,4 +708,25 @@ body > #statusbar {
     color: var(--on-toast);
     box-shadow: var(--shadow);
   }
+}
+
+/* High contrast. Windows takes away all backgrounds, and with them what shows that something is on. */
+@media (forced-colors: active) {
+  body > #titlebar > #tabstrip > .tab[aria-selected='true'],
+  body > #topbar > #mode-switch > button[aria-pressed='true'],
+  body > #workspace > #toc > a[aria-current='true'],
+  body > #workspace > #editor-pane > .cm-editor .cm-searchMatch-selected {
+    forced-color-adjust: none;   /* or the text would stand on a strip of the page color */
+    --ink: HighlightText;
+    --soft: HighlightText;
+    --on-found-now: HighlightText;
+    --focus: HighlightText;
+    outline-offset: -4px;   /* at the edge it would pass for the page */
+    --accent: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  body > #workspace > #editor-pane > .cm-editor .cm-searchMatch:not(.cm-searchMatch-selected) { outline: 1px solid; }
+  body > #statusbar:not(:empty) { border: 1px solid; }
 }

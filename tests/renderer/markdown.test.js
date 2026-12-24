@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { expect, test } from 'vitest'
-import { renderMarkdown } from '../../src/renderer/markdown.js'
+import { Text } from '@codemirror/state'
+import { frontmatterEnd, renderMarkdown } from '../../src/renderer/markdown.js'
 
 const dom = (src) => { const d = document.createElement('div'); d.innerHTML = renderMarkdown(src).html; return d }
 
@@ -43,6 +44,18 @@ test('YAML 머리말은 상자로', () => {
 test('닫히지 않은 머리말과 빈 입력', () => {
   expect(dom('---\nname: x\n# A').querySelector('.frontmatter')).toBe(null)
   expect(() => renderMarkdown('---')).not.toThrow(); expect(renderMarkdown('')).toEqual({ html: '', headings: [] })
+})
+test.each([
+  ['--- 뿐', '---', -1],
+  ['빈 머리말', '---\n---\n글', 1],
+  ['닫는 줄 뒤의 빈칸', '---\nname: x\n--- \n글', -1],
+  ['... 로 끝남', '---\nname: x\n...\n글', -1],
+  ['글의 끝에서 닫힘', '---\nname: x\n---', 2],
+  ['머리말 없음', '# 가\n\n---\n글\n\n---', -1],
+])('머리말의 끝: %s', (_, src, end) => {
+  const lines = src.split('\n')
+  expect(frontmatterEnd(lines)).toBe(end)
+  expect(frontmatterEnd(Text.of(lines).iterLines())).toBe(end)   // as the editor asks
 })
 test('제목 목록과 id', () => {
   const src = '# A\n## B b\n# A\n```\n# not\n```\n#\n## 한글 제목!\n### **굵게** `코드`'
