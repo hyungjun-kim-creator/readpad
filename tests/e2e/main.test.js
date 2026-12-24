@@ -229,7 +229,7 @@ test('외부 링크는 http(s)만 넘긴다', async () => {
 
 test('두 번째 실행은 첫 창으로 파일을 넘긴다', async () => {
   await page.evaluate(() => window.api.onOpenDoc((d) => { window.__opened = d }))
-  const env = { ...process.env, MDFILE_USER_DATA: s.userData }
+  const env = { ...process.env, READPAD_USER_DATA: s.userData }
   delete env.ELECTRON_RUN_AS_NODE
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].minimize())
   spawnSync(electronPath, ['.', s.path('b.md')], { cwd: projectRoot, env })

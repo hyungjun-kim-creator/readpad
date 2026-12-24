@@ -6,7 +6,7 @@ import { createWatcher } from '../../src/main/file-watch.js'
 
 let dir, p, events, w
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdfile-watch-'))
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'readpad-watch-'))
   p = path.join(dir, 'a.md')
   fs.writeFileSync(p, 'old')
   events = []

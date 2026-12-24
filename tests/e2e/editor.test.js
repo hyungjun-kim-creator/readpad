@@ -83,7 +83,7 @@ test('입력하면 미리보기와 탭 표시가 바뀐다', async () => {
   await typeAtEnd('\n\n# 새 제목')
   await expect.poll(() => page.locator('#preview h1').allTextContents(), { timeout: 500, interval: 20 }).toEqual(['새 제목'])
   expect(await active.textContent()).toBe('a.md ●')
-  expect(await page.title()).toBe('a.md ● - mdfile')
+  expect(await page.title()).toBe('a.md ● - Readpad')
   await close()
 })
 
@@ -94,7 +94,7 @@ test('되돌려서 원래와 같아지면 표시가 사라진다', async () => {
   expect(await active.textContent()).toBe('a.md ●')
   await page.keyboard.press('Control+z')
   await expect.poll(() => active.textContent()).toBe('a.md')
-  expect(await page.title()).toBe('a.md - mdfile')
+  expect(await page.title()).toBe('a.md - Readpad')
   await close()
 })
 

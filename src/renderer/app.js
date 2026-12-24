@@ -84,7 +84,7 @@ const commands = {
   'view.zoomOut': () => zoom((factor) => factor / 1.1),
   'view.zoomReset': () => zoom(() => 1),
   'help.shortcuts': () => helpEl.showModal(),
-  'help.about': async () => files.tell(`mdfile ${(await api.appInfo()).version}`),
+  'help.about': async () => files.tell(`Readpad ${(await api.appInfo()).version}`),
 }
 
 function getContext() {
@@ -184,7 +184,7 @@ function refresh() {
   const tab = store.active
   if (tab !== shownTab) menubar.close()   // it was opened for another document; first, so a tab gets the focus back before it is redrawn
   tabstrip.render()
-  document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - mdfile` : 'mdfile'
+  document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - Readpad` : 'Readpad'
   if (tab !== shownTab) showTab(tab)
   else if (tab && tab.text !== shownText) showReloaded()
   else if (tab && tab.path !== drawnPath) redraw()

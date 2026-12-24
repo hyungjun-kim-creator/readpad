@@ -23,14 +23,14 @@ function makeTempDir(prefix) {
 }
 
 export async function launch({ files = {}, open = [], userData } = {}) {
-  const dir = makeTempDir('mdfile-doc-')
-  userData ??= makeTempDir('mdfile-data-')
+  const dir = makeTempDir('readpad-doc-')
+  userData ??= makeTempDir('readpad-data-')
   const file = (name) => path.join(dir, name)
   for (const [name, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(file(name)), { recursive: true })
     fs.writeFileSync(file(name), content)
   }
-  const env = { ...process.env, MDFILE_USER_DATA: userData }
+  const env = { ...process.env, READPAD_USER_DATA: userData }
   delete env.ELECTRON_RUN_AS_NODE
   const app = await _electron.launch({
     // keep drawing while the user's own windows cover the test window

@@ -11,7 +11,7 @@ export function tabTitles(tabs) {
   return parts.map((p, i) => {
     if (!p) return '제목 없음'
     const duplicated = names.indexOf(names[i]) !== names.lastIndexOf(names[i])
-    return duplicated ? `${p.at(-1)} — ${p.at(-2)}` : p.at(-1)
+    return duplicated ? `${p.at(-1)} (${p.at(-2)})` : p.at(-1)
   })
 }
 

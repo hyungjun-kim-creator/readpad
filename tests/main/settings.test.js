@@ -6,7 +6,7 @@ import { DEFAULTS, loadSettings, saveSettings, addRecent } from '../../src/main/
 
 let dir, file, existing
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mdfile-settings-'))
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'readpad-settings-'))
   file = path.join(dir, 'settings.json')
   existing = path.join(dir, 'here.md')
   fs.writeFileSync(existing, '')
@@ -42,7 +42,7 @@ test('설정 폴더가 없어도 저장', () => {
   expect(loadSettings(nested)).toEqual(DEFAULTS)
 })
 test('네트워크 공유의 최근 파일은 확인 없이 남긴다', () => {
-  const unc = '\\\\mdfile-test.invalid\\share\\a.md'
+  const unc = '\\\\readpad-test.invalid\\share\\a.md'
   fs.writeFileSync(file, JSON.stringify({ recent: [unc, existing] }))
   // answers for UNC paths so that the test never reaches the network
   const real = fs.existsSync

@@ -8,9 +8,9 @@ test('isUncPath', () => {
   expect(isUncPath('\\\\srv\\share\\a.md')).toBe(true); expect(isUncPath('//srv/a.md')).toBe(true); expect(isUncPath('C:\\a.md')).toBe(false)
 })
 test('fileArgsFromArgv', () => {      // Review Focus 1
-  expect(fileArgsFromArgv(['C:\\app\\mdfile.exe', '--flag', 'C:\\내 문서\\설계 문서.md'], 'C:\\')).toEqual(['C:\\내 문서\\설계 문서.md'])
+  expect(fileArgsFromArgv(['C:\\app\\Readpad.exe', '--flag', 'C:\\내 문서\\설계 문서.md'], 'C:\\')).toEqual(['C:\\내 문서\\설계 문서.md'])
   expect(fileArgsFromArgv(['electron.exe', '.', 'a.md', 'b.txt'], 'C:\\work')).toEqual(['C:\\work\\a.md'])
-  expect(fileArgsFromArgv(['mdfile.exe'], 'C:\\')).toEqual([])
+  expect(fileArgsFromArgv(['Readpad.exe'], 'C:\\')).toEqual([])
 })
 test('허용 목록', () => {
   const l = createAllowList(); l.allow('C:\\A\\b.md')

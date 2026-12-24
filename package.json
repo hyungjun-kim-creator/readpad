@@ -1,5 +1,6 @@
 {
-  "name": "mdfile",
+  "name": "readpad",
+  "productName": "Readpad",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,8 +13,7 @@
     "dist": "npm run build && electron-builder --win nsis"
   },
   "build": {
-    "appId": "local.mdfile",
-    "productName": "mdfile",
+    "appId": "local.readpad",
     "directories": {
       "output": "release"
     },
@@ -24,7 +24,8 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "brand/icon/readpad.ico"
     },
     "nsis": {
       "oneClick": true,
@@ -37,7 +38,8 @@
           "markdown"
         ],
         "name": "Markdown 문서",
-        "role": "Editor"
+        "role": "Editor",
+        "icon": "brand/icon/markdown-file.ico"
       }
     ]
   },

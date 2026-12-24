@@ -38,7 +38,7 @@ test('열면 서식이 적용되어 보이고 스크립트는 실행되지 않�
   await page.waitForFunction(() => document.querySelector('#preview img').complete)   // onerror would have run by now
   expect(await page.evaluate(() => window.__pwned)).toBeUndefined()
   expect(await mode()).toBe('view')
-  expect(await page.title()).toBe('basic.md - mdfile')
+  expect(await page.title()).toBe('basic.md - Readpad')
   await close()
 })
 
@@ -101,7 +101,7 @@ test('Ctrl+Tab, Ctrl+W, 마지막 탭 닫기', async () => {
   await expect.poll(mode).toBe('empty')
   expect(await tabs.count()).toBe(0)
   expect(await page.locator('#empty-state').isVisible()).toBe(true)
-  expect(await page.title()).toBe('mdfile')
+  expect(await page.title()).toBe('Readpad')
 
   const errors = []
   page.on('pageerror', (e) => errors.push(e))
@@ -118,7 +118,7 @@ test('탭의 닫기 버튼', async () => {
   await button.click()
   await expect.poll(() => tabs.count()).toBe(1)
   expect(await active.textContent()).toBe('empty.md')
-  expect(await page.title()).toBe('empty.md - mdfile')
+  expect(await page.title()).toBe('empty.md - Readpad')
   await close()
 })
 

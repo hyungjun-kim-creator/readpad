@@ -18,8 +18,8 @@ const REASONS = {
   ENOENT: '저장할 폴더를 찾을 수 없습니다.',
 }
 
-const { MDFILE_USER_DATA, MDFILE_STARTUP_LOG } = process.env
-if (MDFILE_USER_DATA) app.setPath('userData', MDFILE_USER_DATA)
+const { READPAD_USER_DATA, READPAD_STARTUP_LOG } = process.env
+if (READPAD_USER_DATA) app.setPath('userData', READPAD_USER_DATA)
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json')
 const allowList = createAllowList()
@@ -222,9 +222,9 @@ function registerIpc() {
   for (const [channel, fn] of Object.entries(calls)) ipcMain.handle(channel, (_event, ...args) => fn(...args))
   for (const [channel, fn] of Object.entries(messages)) ipcMain.on(channel, (_event, ...args) => fn(...args))
   ipcMain.once('painted', () => {
-    if (!MDFILE_STARTUP_LOG) return
+    if (!READPAD_STARTUP_LOG) return
     const elapsed = Math.round(Date.now() - process.getCreationTime())
-    fs.appendFileSync(MDFILE_STARTUP_LOG, `startup-ms: ${elapsed}\n`)
+    fs.appendFileSync(READPAD_STARTUP_LOG, `startup-ms: ${elapsed}\n`)
   })
 }
 

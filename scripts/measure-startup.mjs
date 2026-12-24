@@ -12,9 +12,9 @@ if (!exe || !md) {
 }
 
 async function measureOnce() {
-  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'mdfile-measure-'))
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'readpad-measure-'))
   const log = path.join(userData, 'startup.log')
-  const env = { ...process.env, MDFILE_USER_DATA: userData, MDFILE_STARTUP_LOG: log }
+  const env = { ...process.env, READPAD_USER_DATA: userData, READPAD_STARTUP_LOG: log }
   delete env.ELECTRON_RUN_AS_NODE
   // without these a window hidden behind other windows may never paint
   const args = [

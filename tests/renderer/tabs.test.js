@@ -41,7 +41,7 @@ test('이미 열린 경로로는 저장 불가', () => {      // Review Focus 5
 })
 test('탭 제목', () => {
   const tabs = ['C:\\a\\README.md', 'C:\\b\\README.md', 'C:\\a\\x.md', null].map((path) => ({ path }))
-  expect(tabTitles(tabs)).toEqual(['README.md — a', 'README.md — b', 'x.md', '제목 없음'])
+  expect(tabTitles(tabs)).toEqual(['README.md (a)', 'README.md (b)', 'x.md', '제목 없음'])
 })
 test('외부 변경: 내 변경이 없으면 다시 불러온다', () => {
   const s = createTabStore(); const t = s.open(doc('C:\\a.md', 'x')); t.editorState = {}
