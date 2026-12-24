@@ -394,8 +394,73 @@ test('편집기에 줄 번호와 Markdown 색칠이 있다', async () => {
   await toggle('edit')
   expect(await page.locator('.cm-lineNumbers').isVisible()).toBe(true)
   await expect.poll(() => content.locator('.tok-heading').count()).toBeGreaterThan(0)
-  const color = (selector) => content.locator(selector).first().evaluate((el) => getComputedStyle(el).color)
-  expect(await color('.tok-heading')).not.toBe(await color('.cm-line:nth-child(3)'))
+  const look = (selector) => content.locator(selector).first().evaluate((el) => {
+    const { color, fontWeight } = getComputedStyle(el)
+    return { color, fontWeight }
+  })
+  const plain = await look('.cm-line:nth-child(3)')
+  expect(plain.fontWeight).toBe('400')
+  expect(await look('.tok-heading:not(.tok-meta)')).toEqual({ color: plain.color, fontWeight: '700' })
+  expect((await look('.tok-heading.tok-meta')).color).not.toBe(plain.color)
+  await close()
+})
+
+test('머리말은 제목처럼 칠하지 않는다', async () => {
+  const { page, content, tab, toggle, close } = await start(['open.md', 'long-matter.md', 'a.md'], {
+    'a.md': '---\nname: a\ndescription: b\n---\n# 제목',
+    'open.md': '---\n\n# 제목\n\n글',
+    // the end is far below what is drawn at first
+    'long-matter.md': `---\n${Array.from({ length: 400 }, (_, i) => `key${i}: *a*`).join('\n')}\n---\n# 제목`,
+  })
+  // each line as its text, the weights and the colors in it
+  const lines = () => content.locator('.cm-line').evaluateAll((els) => els.map((line) => {
+    const styles = [line, ...line.querySelectorAll('span')].map((el) => getComputedStyle(el))
+    return { text: line.textContent, bold: styles.some((s) => s.fontWeight > 400), colors: [...new Set(styles.map((s) => s.color))] }
+  }))
+  const soft = await page.evaluate(() => {
+    const el = document.body.appendChild(document.createElement('i'))
+    el.style.color = 'var(--soft)'
+    const { color } = getComputedStyle(el)
+    el.remove()
+    return color
+  })
+  const matter = (text) => ({ text, bold: false, colors: [soft] })
+  const isBold = async (text) => (await lines()).find((line) => line.text === text)?.bold
+
+  await toggle('edit')
+  await expect.poll(() => isBold('# 제목')).toBe(true)
+  const closed = ['---', 'name: a', 'description: b', '---'].map(matter)
+  expect((await lines()).slice(0, 4)).toEqual(closed)
+
+  // without its closing line it is ordinary text, at once
+  await content.locator('.cm-line').nth(3).click()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Backspace')
+  expect(await content.locator('.cm-frontmatter').count()).toBe(0)
+  expect((await lines())[1].colors).not.toContain(soft)
+  await page.keyboard.type('-')
+  expect((await lines()).slice(0, 4)).toEqual(closed)
+
+  // a match in it keeps the colors of a match
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('name')
+  await page.keyboard.press('Enter')
+  expect(await content.locator('.cm-searchMatch-selected, .cm-searchMatch-selected *').evaluateAll((els) =>
+    [...new Set(els.map((el) => getComputedStyle(el).color))])).toEqual(['rgb(0, 0, 0)'])
+
+  await tab('open.md').click()
+  await toggle('edit')
+  await expect.poll(() => isBold('# 제목')).toBe(true)
+  expect(await content.locator('.cm-frontmatter').count()).toBe(0)
+
+  // lines that are drawn only later are marked as well
+  await tab('long-matter.md').click()
+  await toggle('edit')
+  await page.keyboard.press('Control+End')
+  await expect.poll(() => isBold('# 제목')).toBe(true)
+  const end = await lines()
+  expect(end.length).toBeLessThan(400)
+  expect(end.slice(-4)).toEqual([matter('key398: *a*'), matter('key399: *a*'), matter('---'), expect.objectContaining({ text: '# 제목' })])
   await close()
 })
 

@@ -981,6 +981,124 @@ test('가장 작은 창에서도 찾기 창의 버튼을 누를 수 있다', asy
   await close()
 })
 
+// the controls of the editor's search panel, each with its place (an option with its label)
+const panelControls = (page) => page.evaluate(() => {
+  const place = (el) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect()
+    return { left, top, right, bottom }
+  }
+  const panel = document.querySelector('.cm-search')
+  return {
+    pane: place(document.querySelector('#editor-pane')),
+    controls: Object.fromEntries([...panel.querySelectorAll('input, button')]
+      .map((el) => [`${el.type} ${el.name}`, place(el.closest('label') ?? el)])),
+  }
+})
+
+test('찾기와 바꾸기 줄은 두 줄로 놓이고 겹치지 않는다', async () => {
+  const s = await start({ 'a.md': '# 가\n' })
+  const { page, toggle, close } = s
+  await toggle('edit')
+  await page.keyboard.press('Control+h')
+  for (const width of [1100, 720]) {
+    await resize(s, width, 800)
+    const { pane, controls } = await panelControls(page)
+    const all = Object.entries(controls)
+    expect(all).toHaveLength(11)
+    for (const [i, [name, a]] of all.entries()) {
+      expect(a.left >= pane.left && a.right <= pane.right && a.top >= pane.top && a.bottom <= pane.bottom, `${width} ${name}`).toBe(true)
+      for (const [other, b] of all.slice(i + 1)) {
+        expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${width} ${name}, ${other}`).toBe(true)
+      }
+    }
+    const row = (name) => (controls[name].top + controls[name].bottom) / 2
+    const [find, replace] = [row('text search'), row('text replace')]
+    expect(replace, `${width}`).toBeGreaterThan(find + 20)
+    for (const name of ['button prev', 'button next', 'button select']) near(row(name), find, 1)
+    for (const name of ['button replace', 'button replaceAll']) near(row(name), replace, 1)
+    expect(controls['button prev'].left).toBeLessThan(controls['button next'].left)
+
+    // the Tab key goes the way the eye does: along the rows
+    await page.locator('.cm-search input[name=search]').focus()
+    const stops = []
+    for (let i = 0; i < 11; i++) {
+      const stop = await page.evaluate(() => `${document.activeElement.type} ${document.activeElement.name}`)
+      stops.push({ stop, top: controls[stop].top, left: controls[stop].left })
+      await page.keyboard.press('Tab')
+    }
+    const byRow = stops.toSorted((a, b) => (Math.abs(a.top - b.top) > 12 ? a.top - b.top : a.left - b.left))
+    expect(stops.map((x) => x.stop), `${width}`).toEqual(byRow.map((x) => x.stop))
+  }
+  await close()
+})
+
+test('좁거나 낮은 창에서도 원문 찾기의 모든 버튼에 닿고 화면이 옆으로 밀리지 않는다', async () => {
+  const s = await start({ 'a.md': long })
+  const { page, toggle, close } = s
+  await toggle('edit')
+  await page.keyboard.press('Control+h')
+  for (const size of [[400, 600], [720, 300]]) {
+    await resize(s, ...size)
+    const controls = await page.locator('.cm-search').locator('input, button').all()
+    expect(controls).toHaveLength(11)
+    for (const control of controls) {
+      await control.focus()
+      const at = await control.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const pane = document.querySelector('#editor-pane').getBoundingClientRect()
+        return {
+          name: `${el.type} ${el.name}`,
+          reached: r.left >= pane.left && r.right <= pane.right && r.bottom <= pane.bottom &&
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el,
+        }
+      })
+      expect(at, `${size}`).toEqual({ name: at.name, reached: true })
+    }
+    // some of the text is left in view
+    expect(await page.locator('.cm-scroller').evaluate((el) => el.clientHeight), `${size}`).toBeGreaterThan(60)
+    expect(await page.evaluate(() => {
+      const el = document.scrollingElement
+      el.scrollLeft = 100
+      return [el.scrollLeft, el.scrollWidth - el.clientWidth]
+    }), `${size}`).toEqual([0, 0])
+  }
+  await close()
+})
+
+test('원문 찾기를 열고 닫아도 글은 그 높이만큼만 움직이고, 찾은 곳은 가려지지 않는다', async () => {
+  const { page, toggle, topLine, scrollPreviewTo, close } = await start({ 'a.md': wrapped })
+  const scrollTop = (selector) => page.locator(selector).evaluate((el) => el.scrollTop)
+  await toggle('edit')
+  await scrollPreviewTo('제목 30')
+  await settle(page)
+  const look = async () => ({
+    line: await topLine(), editor: await scrollTop('.cm-scroller'), preview: await scrollTop('#preview-pane'),
+  })
+  const before = await look()
+  expect(before.line).toBeGreaterThan(100)
+  await page.keyboard.press('Control+f')
+  await settle(page)
+  const panel = await page.locator('.cm-search').boundingBox()
+  const pane = await page.locator('#editor-pane').boundingBox()
+  near(panel.y, pane.y, 1)
+  expect(await look()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await settle(page)
+  expect(await look()).toEqual(before)
+
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('제목')
+  await page.keyboard.press('End')   // Korean text comes without key events, and the panel reads its field on one
+  for (const key of [...Array(8).fill('Enter'), ...Array(16).fill('Shift+Enter')]) {
+    await page.keyboard.press(key)
+    await settle(page)
+    const [match, text] = [await page.locator('.cm-searchMatch-selected').boundingBox(), await page.locator('.cm-scroller').boundingBox()]
+    expect(text.y).toBeGreaterThanOrEqual(panel.y + panel.height)
+    expect(match.y >= text.y && match.y + match.height <= text.y + text.height, key).toBe(true)
+  }
+  await close()
+})
+
 test('원문을 지워 다 들어가게 된 뒤 목차를 꺼도 미리보기는 끝에 남는다', async () => {
   const doc = Array.from({ length: 40 }, (_, i) => `# 큰 제목 ${i}`).join('\n')
   const { page, toc, toggle, close } = await start({ 'a.md': doc })

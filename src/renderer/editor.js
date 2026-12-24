@@ -1,11 +1,12 @@
 import { indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxHighlighting } from '@codemirror/language'
-import { getSearchQuery, openSearchPanel, SearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
+import { getSearchQuery, openSearchPanel, search, SearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
 import { EditorState, Prec } from '@codemirror/state'
-import { keymap } from '@codemirror/view'
+import { Decoration, keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { basicSetup, EditorView } from 'codemirror'
+import { frontmatterEnd } from './markdown.js'
 
 const PHRASES = {
   'Control character': '제어 문자',
@@ -34,6 +35,19 @@ const PHRASES = {
   'replaced $ matches': '$곳을 바꾸었습니다',
 }
 
+// Markdown takes the last lines of front matter for a heading. Its end is looked for once per change,
+// and only the lines that are drawn get the class: there can be very many before the next ---.
+const frontmatterLine = Decoration.line({ class: 'cm-frontmatter' })
+const frontmatter = EditorView.decorations.compute(['doc'], ({ doc }) => {
+  const end = frontmatterEnd(doc.iterLines()) + 1
+  return ({ viewport }) => {
+    const lines = []
+    const last = Math.min(end, doc.lineAt(viewport.to).number)
+    for (let n = doc.lineAt(viewport.from).number; n <= last; n++) lines.push(frontmatterLine.range(doc.line(n).from))
+    return Decoration.set(lines)
+  }
+})
+
 export function createEditor(parent, { onChange, onScroll }) {
   const extensions = [
     // typing ( or " must not add the closing one
@@ -44,6 +58,8 @@ export function createEditor(parent, { onChange, onScroll }) {
     Prec.high(keymap.of(markdownKeymap)),
     keymap.of([indentWithTab]),   // Esc and then Tab still leaves the editor
     syntaxHighlighting(classHighlighter),
+    frontmatter,
+    search({ top: true }),
     EditorView.lineWrapping,
     EditorState.phrases.of(PHRASES),
     EditorView.updateListener.of((update) => { if (update.docChanged) onChange(update.state.doc.toString()) }),

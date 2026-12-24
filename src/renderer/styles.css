@@ -64,6 +64,8 @@ button, input {
   color: inherit;
 }
 
+::placeholder { color: var(--soft); }   /* the grey of the browser is hard to read on dark fields */
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
@@ -361,6 +363,8 @@ body > #workspace {
     flex: 1 1 0;
     min-width: 0;
     border-right: 1px solid var(--line);
+    container-type: inline-size;   /* its search panel goes by this width */
+    isolation: isolate;   /* CodeMirror puts that panel at z-index 300, over an open menu */
   }
 
   > #preview-pane {
@@ -461,13 +465,13 @@ body > #workspace > #editor-pane > .cm-editor {
   height: 100%;
   outline: none;
 
-  .cm-scroller { font: 14px/1.6 var(--font-mono); }
-  .cm-content { padding: 16px 0; caret-color: var(--ink); }
-  .cm-line { padding: 0 16px 0 8px; }
-  .cm-cursor, .cm-dropCursor { border-left-color: var(--ink); }
+  .cm-scroller { font: 13.5px/24px var(--font-mono); }
+  .cm-content { padding: 56px 0 16px; caret-color: var(--accent); }
+  .cm-line { padding: 0 24px 0 12px; }
+  .cm-cursor, .cm-dropCursor { margin-left: -1px; border-left: 2px solid var(--accent); }
   .cm-selectionBackground,
   &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--select); }
-  .cm-activeLine { background: var(--hover); }
+  .cm-activeLine { background: none; }
   /* not a fill, or it would pass for the selection; CodeMirror has a green one of its own */
   .cm-selectionMatch { background: none; outline: 1px solid var(--input-line); }
   .cm-searchMatch { background: var(--found); }
@@ -475,25 +479,126 @@ body > #workspace > #editor-pane > .cm-editor {
   .cm-specialChar { color: var(--code-2); }
 
   .cm-gutters {
+    padding-left: 10px;
     border: 0;
     background: var(--paper);
     color: var(--faint);
+    font-size: 12px;
   }
   .cm-activeLineGutter { background: none; color: var(--ink); }
   .cm-foldGutter { display: none !important; }   /* an arrow beside every paragraph, but none beside headings */
   .cm-foldPlaceholder { border-color: var(--line); background: var(--bar); color: var(--soft); }
 
-  .cm-panels { border-color: var(--line); background: var(--bar); color: var(--ink); }
-  .cm-textfield, .cm-button { font-size: 12px; }
-  .cm-textfield { border-color: var(--input-line); background: var(--paper); }
-  .cm-button { border-color: var(--field-line); background: var(--btn); }
+  .cm-panels {
+    flex: none;
+    max-height: 60%;   /* in a low window the panel scrolls, and some of the text stays in view */
+    overflow: auto;
+    border-color: var(--line);
+    background: var(--sunken);
+    color: var(--ink);
+  }
 
-  .tok-heading { color: var(--code-1); font-weight: 600; }
-  .tok-strong { font-weight: 600; }
+  .cm-textfield, .cm-button {
+    box-sizing: border-box;
+    height: 32px;
+    border-radius: 4px;
+    font-size: 13px;
+  }
+
+  .cm-textfield {
+    min-width: 0;
+    padding: 0 10px;
+    border: 1px solid var(--input-line);
+    background: var(--paper);
+  }
+
+  .cm-button {
+    padding: 0 11px;
+    border: 1px solid var(--field-line);
+    background: var(--btn);
+    font-weight: 500;
+    white-space: nowrap;
+
+    &:hover { background: var(--btn-hover); }
+  }
+
+  /* CodeMirror writes the parts in another order: next, previous, all, the options, the second row, close. */
+  .cm-search {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto auto 28px;   /* the first three hold the options */
+    gap: 6px;
+    align-items: center;
+    padding: 10px 12px;
+    reading-flow: grid-rows;   /* the Tab key follows what is seen */
+
+    > * { margin: 0; }
+    > br { display: none; }
+    > input[name='search'] { grid-area: 1 / 1 / auto / 4; }
+    > [name='prev'] { grid-area: 1 / 4; }
+    > [name='next'] { grid-area: 1 / 5; }
+    > [name='select'] { grid-area: 1 / 6; }
+    > input[name='replace'] { grid-area: 2 / 1 / auto / 4; }
+    > button[name='replace'] { grid-area: 2 / 4 / auto / 6; }
+    > [name='replaceAll'] { grid-area: 2 / 6; }
+
+    > [name='close'] {
+      grid-area: 1 / 7;
+      position: static;
+      height: 28px;
+      border-radius: 4px;
+      color: var(--soft);
+      font-size: 18px;
+
+      &:hover { background: var(--hover); color: var(--ink); }
+    }
+
+    > label {
+      display: flex;
+      grid-row: 3;
+      align-items: center;
+      gap: 6px;
+      margin-right: 8px;
+      color: var(--soft);
+      font-size: 13px;
+
+      &:nth-of-type(3) { grid-column: 3 / -1; }
+      > input { flex: none; margin: 0; accent-color: var(--accent); }
+    }
+
+    @container (width < 420px) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0 4px;
+      padding: 5px 9px;
+      reading-flow: flex-visual;
+
+      > * { margin-block: 3px; }
+      > .cm-textfield { flex: 1 1 88px; padding: 0 8px; }
+      > .cm-button { height: 28px; padding: 0 5px; }
+      > label { gap: 4px; margin-right: 4px; font-size: 12px; }
+      > label:nth-of-type(3) { margin-right: 0; }
+
+      /* the three rows, however wide they are */
+      &::before, &::after { content: ''; flex-basis: 100%; }
+      > [name='prev'] { order: 1; }
+      > [name='next'] { order: 2; }
+      > [name='select'] { order: 3; }
+      &::before { order: 4; }
+      > input[name='replace'] { order: 5; }
+      > button[name='replace'] { order: 6; }
+      > [name='replaceAll'] { order: 7; }
+      &::after { order: 8; }
+      > label { order: 9; }
+      > [name='close'] { order: 10; width: 20px; margin-left: auto; }
+    }
+  }
+
+  .tok-heading, .tok-strong { font-weight: 700; }
   .tok-emphasis { font-style: italic; }
   .tok-link, .tok-url { color: var(--link); }
   .tok-atom, .tok-string, .tok-string2, .tok-labelName { color: var(--code-2); }
   .tok-meta, .tok-comment { color: var(--faint); }
+  .cm-frontmatter, .cm-frontmatter :where([class*='tok-']) { color: var(--soft); font-style: normal; font-weight: 400; }
 
   /* after the token colors, which would be hard to read on these backgrounds */
   .cm-searchMatch, .cm-searchMatch * { color: var(--ink); }

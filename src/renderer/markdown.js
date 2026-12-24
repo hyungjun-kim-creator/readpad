@@ -73,9 +73,20 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.nodeName === 'INPUT') node.setAttribute('disabled', '')
 })
 
+// The index of the line that closes the front matter, or -1. The editor asks as well, with an iterator over its lines.
+export function frontmatterEnd(lines) {
+  let i = 0
+  for (const line of lines) {
+    if (i === 0 && line !== '---') return -1
+    if (i > 0 && line === '---') return i
+    i++
+  }
+  return -1
+}
+
 export function splitFrontmatter(src) {
   const lines = src.split('\n')
-  const end = lines[0] === '---' ? lines.indexOf('---', 1) : -1
+  const end = frontmatterEnd(lines)
   return end < 0
     ? { frontmatter: null, bodyStartLine: 0 }
     : { frontmatter: lines.slice(1, end).join('\n'), bodyStartLine: end + 1 }
