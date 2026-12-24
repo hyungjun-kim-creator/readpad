@@ -399,6 +399,17 @@ test('편집기에 줄 번호와 Markdown 색칠이 있다', async () => {
   await close()
 })
 
+test('입력 칸과 버튼은 Pretendard 글꼴을 쓴다', async () => {
+  const { page, toggle, close } = await start(['a.md'])
+  await toggle('edit')
+  await page.keyboard.press('Control+h')
+  await expect.poll(() => page.locator('.cm-search').isVisible()).toBe(true)
+  // inputs do not inherit the font by themselves
+  expect(await page.locator('input, button').evaluateAll((els) => [...new Set(els.map((el) => getComputedStyle(el).fontFamily))]))
+    .toEqual(['"Pretendard Variable", sans-serif'])
+  await close()
+})
+
 test('입력해도 보던 위치는 움직이지 않는다', async () => {
   const { page, preview, toggle, topLine, scrollEditorTo, seen, close } = await start(['long.md'])
   await toggle('edit')

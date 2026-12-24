@@ -101,10 +101,12 @@ const errors = []
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 try {
   await Promise.all(shots.map((shot) => take(browser, shot, out, errors)))
+  console.log(`${shots.length} screenshots in ${path.resolve(out)}`)
+} catch (error) {
+  errors.push(error.message)   // after the page errors, which are likely its cause
 } finally {
   await browser.close()
 }
-console.log(`${shots.length} screenshots in ${path.resolve(out)}`)
 if (errors.length) {
   console.error(errors.join('\n'))
   process.exitCode = 1

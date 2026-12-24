@@ -57,7 +57,8 @@ body {
   font: 13px/20px var(--font);
 }
 
-button {
+/* form controls do not inherit these by themselves */
+button, input {
   font: inherit;
   color: inherit;
 }
@@ -310,7 +311,8 @@ body > #workspace > #editor-pane > .cm-editor {
   .cm-selectionBackground,
   &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--select); }
   .cm-activeLine { background: var(--hover); }
-  .cm-selectionMatch { background: var(--select); }
+  /* not a fill, or it would pass for the selection; CodeMirror has a green one of its own */
+  .cm-selectionMatch { background: none; outline: 1px solid var(--input-line); }
   .cm-searchMatch { background: var(--found); }
   .cm-searchMatch-selected { background: var(--found-now); }
   .cm-specialChar { color: var(--code-2); }
@@ -339,8 +341,8 @@ body > #workspace > #editor-pane > .cm-editor {
   /* after the token colors, which would be hard to read on these backgrounds */
   .cm-searchMatch, .cm-searchMatch * { color: var(--ink); }
   .cm-searchMatch-selected, .cm-searchMatch-selected * { color: var(--on-found-now); }
-  /* the other places of the selected word keep the color of a found one */
-  .cm-searchMatch .cm-selectionMatch { background: none; }
+  /* a found one is marked already */
+  .cm-searchMatch .cm-selectionMatch { outline: none; }
 }
 
 body > #workspace > #empty-state > #empty-open {
@@ -372,8 +374,6 @@ body > #findbar:not([hidden]) {
     width: 240px;
     min-width: 0;
     padding: 2px 8px;
-    font: inherit;
-    color: inherit;
     background: var(--paper);
     border: 1px solid var(--input-line);
     border-radius: 4px;
