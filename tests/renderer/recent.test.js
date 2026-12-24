@@ -14,3 +14,15 @@ test('늦게 온 앞선 읽기는 버린다', async () => {
   await Promise.all([first, second])
   expect([...el.querySelectorAll('button')].map((b) => b.title)).toEqual(['C:\\b\\새.md'])
 })
+
+test('다시 그려도 남아 있는 항목의 초점은 그대로다', async () => {
+  document.body.innerHTML = '<div><button id="empty-open"></button><ul></ul></div>'
+  const el = document.querySelector('ul')
+  let paths = ['C:\\a\\1.md', 'C:\\a\\2.md']
+  const list = createRecentList(el, { getRecent: async () => paths })
+  await list.refresh()
+  el.querySelectorAll('button')[1].focus()
+  paths = ['C:\\a\\3.md', ...paths]
+  await list.refresh()
+  expect(document.activeElement).toBe(el.querySelectorAll('button')[2])
+})

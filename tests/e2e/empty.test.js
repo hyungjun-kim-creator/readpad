@@ -115,3 +115,30 @@ test('파일 없이 켜면 초점은 아무 데도 없다', async () => {
   expect(await focused()).toBe('BODY')
   await close()
 })
+
+test('없어진 최근 파일을 두 번 눌러도 그 자리에 올라온 파일은 열리지 않는다', async () => {
+  // six, so that the list stays as long and the next entry moves to exactly the same place
+  const names = Array.from({ length: 6 }, (_, i) => `${i}.md`)
+  const { page, path, tabs, entries, titles, closeAll, close } = await start(Object.fromEntries(names.map((n) => [n, '가'])), names)
+  await closeAll()
+  const newest = names.toReversed().map(path)
+  await expect.poll(titles).toEqual(newest.slice(0, 5))
+  fs.rmSync(path('5.md'))
+  await page.evaluate(() => {
+    window.__clicks = []
+    window.addEventListener('click', (event) => window.__clicks.push([event.detail, event.target.closest('button')?.title]), true)
+  })
+
+  const box = await entries.first().boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.up()
+  await expect.poll(titles).toEqual(newest.slice(1))
+  await page.mouse.down({ clickCount: 2 })
+  await page.mouse.up({ clickCount: 2 })
+  // it did hit another entry, as the second of a double click
+  expect(await page.evaluate(() => window.__clicks)).toEqual([[1, newest[0]], [2, newest[1]]])
+  await page.waitForTimeout(500)
+  expect(await tabs.count()).toBe(0)
+  await close()
+})

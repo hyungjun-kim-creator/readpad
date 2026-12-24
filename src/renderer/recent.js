@@ -11,7 +11,8 @@ export function createRecentList(el, { getRecent, openRecent }) {
     entry.append(Object.assign(document.createElement('img'), { src: 'file-16.svg', alt: '' }))
     const parts = path.split(/[\\/]/)
     for (const textContent of [parts.at(-1), parts.at(-2)]) entry.append(Object.assign(document.createElement('span'), { textContent }))
-    entry.addEventListener('click', () => openRecent(path))
+    // not on the second click of a double click: after a file that is gone, another one is under the pointer
+    entry.addEventListener('click', (event) => { if (event.detail <= 1) openRecent(path) })
     const row = document.createElement('li')
     row.append(entry)
     return row

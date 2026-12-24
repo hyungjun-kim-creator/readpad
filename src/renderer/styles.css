@@ -43,6 +43,7 @@
   --shadow: 0 8px 18px light-dark(#00000026, #0007);
   --focus: light-dark(#1b1b1b, #ffffff);
   --quote: light-dark(#cdd2d9, #565a61);
+  --dim: light-dark(#00000033, #00000088);
   --font: 'Pretendard Variable', sans-serif;
   --font-mono: Consolas, 'Pretendard Variable', monospace;
 }
@@ -280,6 +281,7 @@ body > #help-dialog {
   border-radius: 8px;
   box-shadow: var(--shadow);
 
+  &::backdrop { background: var(--dim); }
   > h2 { margin: 0 0 20px; font-size: 18px; line-height: 24px; letter-spacing: -0.02em; }
   > .groups { columns: 2 220px; column-gap: 44px; }   /* one column when there is no room for two */
   section { break-inside: avoid; margin-bottom: 22px; }
