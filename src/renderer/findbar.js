@@ -69,8 +69,15 @@ export function createFindbar(el, root, { reveal, onClose }) {
   const button = (textContent, onclick) => create('button', { type: 'button', textContent, onclick })
   el.append(input, count, button('이전', () => step(-1)), button('다음', () => step(1)), button('닫기', close))
 
+  const pane = root.parentElement
   let ranges = []
   let index = 0
+  // What is typed is looked for from one place, or each letter would move on from where the last one led:
+  // from the match the user went to (mark), or else from the height `from` in the document.
+  let mark = null
+  let from = 0
+  let left = null   // the scroll position the search left the view at
+  let last = null   // the last current match; kept while there is none
 
   function showCurrent() {
     // one by one: thousands of arguments would overflow the call
@@ -78,33 +85,53 @@ export function createFindbar(el, root, { reveal, onClose }) {
     if (ranges[index]) current.add(ranges[index])
     current.priority = 1
     CSS.highlights.set('find-current', current)
+    last = ranges[index] ?? last
     count.textContent = `${ranges.length ? index + 1 : 0}/${ranges.length}`
   }
 
-  // keep: the current match stays if it is in view. Otherwise it is the first one from the top of the view on.
-  function search(keep) {
+  // not one in text that is gone: its rectangle is all zeros
+  function inView(range) {
+    const box = range?.getBoundingClientRect()
+    const { top, bottom } = pane.getBoundingClientRect()
+    return box?.bottom > top && box.top < bottom
+  }
+
+  // the first match that reaches below y, a height in the window
+  const firstBelow = (y) => Math.max(ranges.findIndex((r) => r.getBoundingClientRect().bottom > y), 0)
+
+  function search() {
     ranges = findMatches(root, input.value)
     const all = new Highlight()
     for (const range of ranges) all.add(range)
     CSS.highlights.set('find', all)
-    const { top, bottom } = root.parentElement.getBoundingClientRect()
-    const box = keep && ranges[index]?.getBoundingClientRect()
-    if (!(box && box.bottom > top && box.top < bottom)) {
-      index = Math.max(ranges.findIndex((r) => r.getBoundingClientRect().bottom > top), 0)
-    }
-    showCurrent()
+  }
+
+  function show() {
+    if (ranges[index]) reveal(ranges[index])
+    left = pane.scrollTop
   }
 
   function step(delta) {
     if (!ranges.length) return
     index = (index + delta + ranges.length) % ranges.length
     showCurrent()
-    reveal(ranges[index])
+    mark = ranges[index]
+    show()
   }
 
   function find() {
-    search(false)
-    if (ranges[index]) reveal(ranges[index])
+    // The user has scrolled, or the document is drawn anew: go on from the current match
+    // if it is in view, or else from the top of the view.
+    if (pane.scrollTop !== left) {
+      mark = inView(last) ? last : null
+      from = pane.scrollTop
+    }
+    search()
+    index = mark
+      ? Math.max(ranges.findIndex((r) => r.compareBoundaryPoints(Range.START_TO_START, mark) >= 0), 0)
+      : firstBelow(pane.getBoundingClientRect().top - pane.scrollTop + from)
+    showCurrent()
+    show()
   }
 
   function close() {
@@ -137,9 +164,13 @@ export function createFindbar(el, root, { reveal, onClose }) {
     close,
     // another document: its current match is not the one with the same number
     forget() { index = -1 },
-    // after the preview was drawn anew
+    // after the preview was drawn anew: the current match stays if it is in view
     refresh() {
-      if (!el.hidden) search(true)
+      left = null   // the mark may be gone with the old text
+      if (el.hidden) return
+      search()
+      if (!inView(ranges[index])) index = firstBelow(pane.getBoundingClientRect().top)
+      showCurrent()
     },
   }
 }

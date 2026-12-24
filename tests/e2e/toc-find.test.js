@@ -770,9 +770,129 @@ test('확대가 한 번 실패해도 다음 확대는 된다', async () => {
   await close()
 })
 
+// A match at the right edge of each of 200 lines, where the bar is, in the middle of the document.
+// Line 150 has 'neex' instead, and a closed <details> at the top has one more.
+async function startNeedles() {
+  const lines = Array.from({ length: 200 }, (_, i) => `<p align="right">${i === 150 ? 'neex' : 'needle'}</p>`)
+  const doc = ['<details><summary>접음</summary>\n\n<p>needle</p>\n\n</details>', ...lines].join('\n\n')
+  const s = await start({ 'a.md': doc })
+  const { page, count } = s
+  const pane = page.locator('#preview-pane')
+  await pane.evaluate((el) => { el.scrollTop = el.scrollHeight / 2 })
+  await settle(page)
+  return {
+    ...s,
+    scroll: () => pane.evaluate((el) => el.scrollTop),
+    scrollBy: async (by) => {
+      await pane.evaluate((el, by) => { el.scrollTop += by }, by)
+      await settle(page)
+    },
+    number: async () => Number((await count()).split('/')[0]),
+    // the numbers of the matches that are in the pane now: match n is in the n-th paragraph
+    inView: () => page.evaluate(() => {
+      const pane = document.querySelector('body > #workspace > #preview-pane').getBoundingClientRect()
+      return [...document.querySelectorAll('#preview p')].flatMap((p, i) => {
+        const r = p.getBoundingClientRect()
+        return r.height && r.bottom > pane.top && r.top < pane.bottom ? [i + 1] : []
+      })
+    }),
+  }
+}
+
+test('찾는 말을 한 글자씩 쳐도 문서는 처음 자리에 있다', async () => {
+  const { page, scroll, scrollBy, number, inView, count, close } = await startNeedles()
+  const before = await inView()
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('n')
+  const [first, at] = [await number(), await scroll()]
+  expect(before).toContain(first)
+  const stays = async (how) => expect([await number(), await scroll()], how).toEqual([first, at])
+  for (const letter of 'eedle') {
+    await page.keyboard.type(letter)
+    await stays(letter)
+  }
+  // through a state without matches, as Korean text is composed
+  await page.keyboard.type('z')
+  expect(await count()).toBe('0/0')
+  expect(await scroll()).toBe(at)
+  await page.keyboard.press('Backspace')
+  await stays('after no match')
+  // a state that matches only far away does not move the place where the word began
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Backspace')
+  await page.keyboard.type('x')
+  expect(await count()).toBe('1/1')
+  await page.keyboard.press('Backspace')
+  expect(await number()).toBe(first)
+  expect(await inView()).toContain(first)
+
+  // a longer word goes on from the match that was stepped to
+  await page.keyboard.press('Enter')
+  const next = await number()
+  expect(next).toBe(first + 1)
+  await page.keyboard.type('dle')
+  expect(await number()).toBe(next)
+  // after the user has scrolled away, from the top of the view
+  await scrollBy(-2000)
+  const seen = await inView()
+  await page.keyboard.press('Backspace')
+  expect(seen).toContain(await number())
+  await close()
+})
+
+test('찾기 창을 다시 열어도 지금 찾은 곳에 있고 문서는 그대로다', async () => {
+  const { page, path, scroll, scrollBy, number, inView, count, close } = await startNeedles()
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('needle')
+  const stays = async (how, expected) => expect([await number(), await scroll()], how).toEqual(expected)
+  let expected = [await number(), await scroll()]
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Control+f')
+    await stays(`Ctrl+F ${i}`, expected)
+  }
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  expected = [await number(), await scroll()]
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Control+f')
+  await stays('closed and opened', expected)
+  // scrolled a little, with the match still in view
+  await scrollBy(-100)
+  expected = [expected[0], await scroll()]
+  await page.keyboard.press('Control+f')
+  await stays('scrolled a little', expected)
+  // drawn anew while the bar is closed: the match that was gone to is no longer there to go on from
+  await page.keyboard.press('Escape')
+  fs.writeFileSync(path('a.md'), fs.readFileSync(path('a.md'), 'utf8') + '\n\n끝\n')
+  await expect.poll(() => page.locator('#preview > p').last().textContent()).toBe('끝')
+  await settle(page)
+  const seen = await inView()
+  await page.keyboard.press('Control+f')
+  expect(await count()).toMatch(/\/200$/)
+  expect(seen).toContain(await number())
+
+  // drawn anew while the bar is open, at the top, where the scroll position stays exactly the same
+  await scrollBy(-1e6)
+  await page.keyboard.press('Control+f')
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Enter')
+  const stepped = await number()
+  fs.writeFileSync(path('a.md'), fs.readFileSync(path('a.md'), 'utf8') + '\n\n또\n')
+  await expect.poll(() => page.locator('#preview > p').last().textContent()).toBe('또')
+  await settle(page)
+  expect(await scroll()).toBe(0)
+  await page.locator('#findbar input').press('End')
+  await page.keyboard.press('Backspace')
+  expect(await number()).toBe(stepped)
+  await close()
+})
+
 async function resize({ app, page }, width, height) {
-  await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setSize(...size), [width, height])
-  await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(width)
+  // the size of the page in a window of the size asked for
+  const content = await app.evaluate(({ BrowserWindow }, size) => {
+    const [win] = BrowserWindow.getAllWindows()
+    win.setSize(...size)
+    return win.getContentSize()
+  }, [width, height])
+  await expect.poll(() => page.evaluate(() => [innerWidth, innerHeight])).toEqual(content)
 }
 
 test('찾기 창은 지금 찾은 곳을 가리지 않는다', async () => {
