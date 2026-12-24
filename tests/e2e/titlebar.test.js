@@ -118,6 +118,13 @@ test('넘치는 탭은 휠로 넘긴다', async () => {
   await expect.poll(left).toBeGreaterThan(0)
   await page.mouse.wheel(0, -600)
   await expect.poll(left).toBe(0)
+  // with Shift the browser scrolls sideways by itself: as far, not twice as far
+  await page.keyboard.down('Shift')
+  await page.mouse.wheel(0, 100)
+  await page.keyboard.up('Shift')
+  await expect.poll(left).toBeGreaterThan(0)
+  await page.waitForTimeout(500)
+  expect(await left()).toBeLessThanOrEqual(110)
   await close()
 })
 

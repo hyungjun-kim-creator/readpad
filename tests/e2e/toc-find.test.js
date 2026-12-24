@@ -917,3 +917,39 @@ test('다시 불러온 글에서 화면 밖으로 밀려난 제목은 현재 항
     await close()
   }
 })
+
+test('목차의 폭과 현재 항목의 표시, 상태 안내의 자리', async () => {
+  const { app, page, toc, toggle, close } = await start({ 'a.md': '# 가\n\n## 나\n\n[기타](mailto:a@b.c)\n' })
+  const width = async () => (await toc.boundingBox()).width
+  expect(await width()).toBe(232)
+  // the current one has a bar at its left edge, whatever its indent
+  const bar = () => toc.locator('a').evaluateAll((els) => els.map((el) => {
+    const { content, width, left } = getComputedStyle(el, '::before')
+    return content === 'none' ? null : `${width} ${left}`
+  }))
+  expect(await bar()).toEqual(['3px 0px', null])
+  await page.locator('#toc a').last().click()
+  expect(await bar()).toEqual([null, '3px 0px'])
+  await toggle('edit')
+  expect(await width()).toBe(196)
+  await toggle('view')
+
+  await page.locator('#preview').getByRole('link', { name: '기타' }).click()
+  const status = page.locator('body > #statusbar')
+  await expect.poll(() => status.textContent()).toContain('열 수 없는 링크')
+  const box = await status.boundingBox()
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  near(box.x + box.width / 2, size.width / 2, 1)
+  near(size.height - box.y - box.height, 24, 1)
+  // the list of shortcuts lies over it
+  await page.evaluate(() => document.querySelector('body > #help-dialog').showModal())
+  expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#statusbar'),
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 })).toBe(false)
+  await page.keyboard.press('Escape')
+
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(700, 600))
+  await expect.poll(width).toBe(180)
+  await toggle('edit')
+  expect(await width()).toBe(180)
+  await close()
+})

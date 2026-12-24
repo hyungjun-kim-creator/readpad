@@ -5,6 +5,7 @@ import { createFiles } from './files.js'
 import { createFindbar } from './findbar.js'
 import { createMenubar } from './menubar.js'
 import { createPreview } from './preview.js'
+import { createRecentList } from './recent.js'
 import { createTabStrip } from './tabstrip.js'
 import { createTabStore, isDirty, tabTitles } from './tabs.js'
 import { activeHeading, createToc } from './toc.js'
@@ -13,8 +14,8 @@ const { api } = window
 const SLACK = 2   // pixels: a heading at the very top counts, though positions are rounded
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
-const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, findbarEl, statusbarEl] =
-  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'toc', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'findbar', 'statusbar']
+const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, emptyNewEl, emptyRecentEl, findbarEl, statusbarEl] =
+  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'toc', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'empty-new', 'empty-recent', 'findbar', 'statusbar']
     .map((id) => document.getElementById(id))
 
 const store = createTabStore(refresh)
@@ -24,21 +25,33 @@ const toc = createToc(tocEl, { onJump: (heading) => jumped(preview.scrollToHeadi
 const findbar = createFindbar(findbarEl, previewEl, { reveal: preview.showRange, onClose: () => shownTab && focusDocument() })
 const editor = createEditor(editorPaneEl, { onChange: textEdited, onScroll: editorScrolled })
 const tabstrip = createTabStrip(tabstripEl, { store, onActivate: store.activate, onClose: files.closeTab })
+const getRecent = async () => (await api.getSettings()).recent
+const openRecent = async (path) => {
+  files.openDocs([await api.openPath(path)])
+  if (!store.active) recent.refresh()   // a file that is gone has left the list on the screen
+}
+const recent = createRecentList(emptyRecentEl, { getRecent, openRecent })
 const menubar = createMenubar(menubarEl, switchEl, {
   menus: MENUS,
   getContext,
   run: runCommand,
-  getRecent: async () => (await api.getSettings()).recent,
-  openRecent: async (path) => files.openDocs([await api.openPath(path)]),
+  getRecent,
+  openRecent,
   keepFocus,
 })
 
-const shortcuts = helpEl.querySelector('table')
-for (const { label, accel } of MENUS.flatMap((menu) => menu.items)) {
-  if (!accel) continue
-  const row = shortcuts.insertRow()
-  row.insertCell().textContent = label
-  row.insertCell().textContent = accel
+const shortcuts = helpEl.querySelector('.groups')
+for (const menu of MENUS) {
+  const keyed = menu.items.filter((item) => item.accel)
+  if (!keyed.length) continue
+  const group = shortcuts.appendChild(document.createElement('section'))
+  group.appendChild(document.createElement('h3')).textContent = menu.label
+  const table = group.appendChild(document.createElement('table'))
+  for (const { label, accel } of keyed) {
+    const row = table.insertRow()
+    row.insertCell().textContent = label
+    row.insertCell().textContent = accel
+  }
 }
 // The dialog gives the focus back itself, but what had it can have been hidden meanwhile by another document.
 helpEl.addEventListener('close', () => {
@@ -261,6 +274,7 @@ function showTab(tab) {
   if (!tab) {
     workspaceEl.dataset.mode = 'empty'
     findbar.close()
+    recent.refresh()
     if (leftTab) emptyOpenEl.focus()   // what had the focus is gone
     return
   }
@@ -378,6 +392,7 @@ for (const type of ['dragover', 'drop']) {
 }
 
 emptyOpenEl.addEventListener('click', () => runCommand('file.open'))
+emptyNewEl.addEventListener('click', () => runCommand('file.new'))
 // a click on the message would take the focus from the document
 statusbarEl.addEventListener('mousedown', (event) => event.preventDefault())
 

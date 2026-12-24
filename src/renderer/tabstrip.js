@@ -11,7 +11,8 @@ export function createTabStrip(el, { store, onActivate, onClose }) {
     if (event.target.closest('.tab-close')) onClose(id)
     else onActivate(id)
   })
-  el.addEventListener('wheel', (event) => { el.scrollLeft += event.deltaY })
+  // with Shift the browser scrolls sideways by itself
+  el.addEventListener('wheel', (event) => { if (!event.shiftKey) el.scrollLeft += event.deltaY })
   el.addEventListener('keydown', (event) => {
     const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
     if (!step) return

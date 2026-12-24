@@ -376,6 +376,7 @@ test('단축키 목록과 프로그램 정보', async () => {
   expect(await dialog.locator('tr').filter({ hasText: '다른 이름으로 저장...' }).locator('td').allTextContents())
     .toEqual(['다른 이름으로 저장...', 'Ctrl+Shift+S'])
   expect(await dialog.textContent()).toContain('Ctrl+E')
+  expect(await dialog.locator('h3').allTextContents()).toEqual(['파일', '편집', '보기'])
   // nothing happens behind the dialog
   await press('Control+w', 'Alt', 'F10')
   await pause()
@@ -389,6 +390,19 @@ test('단축키 목록과 프로그램 정보', async () => {
   await choose('도움말', '프로그램 정보')
   await expect.poll(async () => (await dialogCalls(app)).length).toBe(1)
   expect((await dialogCalls(app))[0].options).toMatchObject({ message: 'Readpad 0.1.0', buttons: ['확인'], cancelId: 0 })
+
+  // in the smallest window the list scrolls inside the dialog, and the button that closes it stays in view
+  await choose('도움말', '단축키 목록')
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(400, 300))
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(400)
+  const inside = () => dialog.getByRole('button', { name: '닫기' }).evaluate((el) => {
+    const { left, right, top, bottom } = el.getBoundingClientRect()
+    return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight
+  })
+  expect(await inside()).toBe(true)
+  expect(await dialog.evaluate((el) => [el.scrollHeight > el.clientHeight, el.scrollWidth > el.clientWidth])).toEqual([true, false])
+  await dialog.evaluate((el) => { el.scrollTop = el.scrollHeight })
+  expect(await inside()).toBe(true)
   await close()
 })
 

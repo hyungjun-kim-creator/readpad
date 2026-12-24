@@ -88,6 +88,8 @@ body > #titlebar {
     overflow-x: auto;
     scrollbar-width: none;
 
+    &:empty { display: none; }   /* a tab list without tabs would still be announced */
+
     > .tab {
       display: flex;
       align-items: center;
@@ -268,15 +270,42 @@ body > #topbar {
 
 body > #help-dialog {
   app-region: no-drag;   /* it can reach over the title bar */
-  min-width: 320px;
+  box-sizing: border-box;
+  width: 640px;
+  max-width: calc(100vw - 48px);
+  padding: 28px 32px 0;   /* the rest belongs to the row of the button */
   background: var(--pop);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 8px;
+  box-shadow: var(--shadow);
 
-  > h2 { margin-top: 0; font-size: 16px; }
-  td { padding: 2px 16px 2px 0; }
-  > form { margin-top: 12px; text-align: right; }
+  > h2 { margin: 0 0 20px; font-size: 18px; line-height: 24px; letter-spacing: -0.02em; }
+  > .groups { columns: 2 220px; column-gap: 44px; }   /* one column when there is no room for two */
+  section { break-inside: avoid; margin-bottom: 22px; }
+  h3 { margin: 0 0 6px; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px 0; }
+  td + td { color: var(--soft); text-align: right; white-space: nowrap; }
+
+  > form {
+    position: sticky;   /* stays in view while the list scrolls */
+    bottom: 0;
+    padding: 6px 0 24px;
+    background: var(--pop);
+    text-align: right;
+
+    > button {
+      height: 32px;
+      padding: 0 14px;
+      border: 1px solid var(--field-line);
+      border-radius: 4px;
+      background: var(--btn);
+      font-weight: 500;
+
+      &:hover { background: var(--btn-hover); }
+    }
+  }
 }
 
 body > #workspace {
@@ -288,28 +317,41 @@ body > #workspace {
   > * { box-sizing: border-box; }
 
   > #toc {
-    flex: 0 0 240px;
+    flex: 0 0 232px;
     overflow: auto;
     border-right: 1px solid var(--line);
-    background: var(--bar);
-    padding: 8px 0;
+    padding: 14px 10px;
     user-select: none;
 
     &:empty { display: none; }
 
     > a {
+      position: relative;
       display: block;
-      padding-block: 3px;
-      padding-right: 12px;
+      padding-block: 5px;
+      padding-right: 10px;   /* toc.js sets the left one by level */
+      border-radius: 4px;
       color: inherit;
       text-decoration: none;
       overflow-wrap: anywhere;
 
       &:hover { background: var(--hover); }
-      &[aria-current='true'] { color: var(--accent); background: var(--hover); font-weight: 600; }
+      &[aria-current='true'] {
+        background: var(--hover);
+
+        &::before {
+          content: '';
+          position: absolute;
+          top: 8px;
+          bottom: 8px;
+          left: 0;
+          width: 3px;
+          background: var(--accent);
+        }
+      }
     }
 
-    > p { margin: 0 12px; color: var(--soft); }
+    > p { margin: 0; padding: 4px 12px; color: var(--soft); }
   }
 
   > #editor-pane {
@@ -335,21 +377,79 @@ body > #workspace {
 
   > #empty-state { display: none; }
 
-  &[data-mode='edit'] > #editor-pane { display: block; }
+  &[data-mode='edit'] {
+    > #editor-pane { display: block; }
+    > #toc { flex-basis: 196px; }
+  }
+
+  @media (width < 720px) {
+    &[data-mode] > #toc { flex-basis: 180px; }
+  }
 
   &[data-mode='empty'] {
     > :not(#empty-state) { display: none; }
 
     > #empty-state {
-      display: flex;
+      display: grid;
       flex: 1;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 16px;
-      color: var(--soft);
+      grid-template-columns: min(340px, 100% - 48px);
+      place-content: safe center;   /* in a low window the top stays in reach */
+      overflow: auto;
+      padding-block: 24px;
 
-      > p { margin: 0; font-size: 16px; }
+      > .mark { width: 64px; height: 64px; margin-left: -8px; }   /* the drawing has that much room at its left */
+      > h1 { margin: 18px 0 26px; font-size: 26px; line-height: 32px; letter-spacing: -0.03em; }
+
+      > .actions {
+        display: flex;
+        gap: 8px;
+
+        > button {
+          height: 32px;
+          padding: 0 14px;
+          border: 1px solid var(--field-line);
+          border-radius: 4px;
+          background: var(--btn);
+          font-weight: 500;
+          white-space: nowrap;
+
+          &:hover { background: var(--btn-hover); }
+        }
+
+        > #empty-open {
+          border-color: var(--accent);
+          background: var(--accent);
+          color: var(--on-accent);
+          font-weight: 600;
+
+          &:hover { opacity: 0.88; }
+          &:focus-visible { outline-offset: 2px; }
+        }
+      }
+
+      > ul {
+        margin: 34px 0 0;
+        padding: 0;
+        list-style: none;
+
+        > li > button {
+          display: flex;
+          gap: 10px;
+          width: calc(100% + 20px);   /* its text lines up with what is above */
+          margin-inline: -10px;
+          padding: 7px 10px;
+          border: 0;
+          border-radius: 4px;
+          background: none;
+          text-align: left;
+          white-space: nowrap;
+
+          &:hover { background: var(--hover); }
+          > img { margin-top: 2px; }
+          > span { overflow: hidden; text-overflow: ellipsis; }
+          > span:last-child { flex: none; max-width: 40%; color: var(--soft); }   /* a long name leaves the folder */
+        }
+      }
     }
   }
 }
@@ -400,18 +500,6 @@ body > #workspace > #editor-pane > .cm-editor {
   .cm-searchMatch .cm-selectionMatch { outline: none; }
 }
 
-body > #workspace > #empty-state > #empty-open {
-  padding: 8px 20px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 600;
-
-  &:hover { filter: brightness(1.1); }
-  &:focus-visible { outline-offset: 2px; }
-}
-
 body > #findbar:not([hidden]) {
   display: flex;
   flex: none;
@@ -455,18 +543,21 @@ body > #workspace ::highlight(find-current) { background-color: var(--found-now)
 
 body > #statusbar {
   position: fixed;
-  left: 0;
-  bottom: 0;
+  left: 50%;
+  bottom: 24px;
+  translate: -50%;
+  box-sizing: border-box;
+  width: max-content;   /* or it would be squeezed into the half right of its left edge */
   max-width: 80%;
   white-space: pre-line;
   overflow-wrap: anywhere;
 
   &:not(:empty) {
-    padding: 6px 12px;
-    border: solid var(--line);
-    border-width: 1px 1px 0 0;
-    border-top-right-radius: 6px;
-    background: var(--bar);
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: var(--toast);
+    color: var(--on-toast);
+    box-shadow: var(--shadow);
   }
 }
 

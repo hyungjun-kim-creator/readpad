@@ -19,13 +19,18 @@
     <aside id="toc" aria-label="목차"></aside>
     <section id="editor-pane"></section>
     <section id="preview-pane" tabindex="0"><article id="preview" class="markdown-body"></article></section>
-    <div id="empty-state"><p>Markdown 파일을 열어 주세요.</p><button id="empty-open">파일 열기</button></div>
+    <div id="empty-state">
+      <img class="mark" src="app-64.svg" alt="">
+      <h1>Readpad</h1>
+      <div class="actions"><button id="empty-open">파일 열기</button><button id="empty-new">새 파일</button></div>
+      <ul id="empty-recent" aria-label="최근 파일" hidden></ul>
+    </div>
   </main>
   <div id="findbar" hidden></div>
   <div id="statusbar" role="status"></div>
   <dialog id="help-dialog" aria-label="단축키 목록">
     <h2>단축키 목록</h2>
-    <table></table>
+    <div class="groups"></div>
     <form method="dialog"><button>닫기</button></form>
   </dialog>
   <script src="app.js"></script>
