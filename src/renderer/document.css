@@ -1,0 +1,157 @@
+/* What a document looks like inside .markdown-body. The colors are the variables of styles.css.
+   What is not here keeps the look of the browser. A document may hold any class, so those named
+   here are only the ones that markdown.js writes, and those of footnotes. */
+.markdown-body {
+  display: flow-root;   /* a picture floating at the end stays inside */
+  color: var(--ink);
+  font: 16px/28px var(--font);
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: break-word;   /* not anywhere: columns of a wide table would shrink to single letters */
+
+  /* Margins only above and below: the ones at the sides place what has an align attribute. */
+  h1, h2, h3, h4, h5, h6 { font-weight: 700; letter-spacing: -0.022em; }
+  h1 { margin-block: 42px 21px; font-size: 32px; line-height: 42px; letter-spacing: -0.03em; }
+  h2 { margin-block: 49px 14px; font-size: 22px; line-height: 28px; }
+  h3 { margin-block: 35px 10px; font-size: 18px; line-height: 28px; }
+  h4, h5, h6 { margin-block: 28px 7px; font-size: 16px; line-height: 28px; }
+
+  p, ul, ol, dl, pre, table, blockquote, details, figure { margin-block: 0 14px; }
+  hr { max-width: 100%; margin-block: 42px; border: 0; border-top: 1px solid var(--line); }
+
+  :any-link {
+    color: var(--link);
+    text-decoration: underline 1px color-mix(in srgb, currentColor 45%, transparent);
+    text-underline-offset: 4px;
+
+    &:hover { text-decoration-color: currentColor; }
+  }
+  :focus-visible { outline-offset: 1px; }
+
+  mark { background: var(--found); color: var(--ink); }
+  sub, sup { font-size: 75%; line-height: 0; }   /* the lines stay equally far apart */
+
+  ul, ol { padding-inline-start: 24px; }
+  li::marker { color: var(--soft); }
+  li + li { margin-top: 3px; }
+  li > :is(ul, ol) { margin-block: 3px 0; }
+
+  .task-list-item { list-style: none; }
+  .task-list-item-checkbox { margin-inline: -24px 4px; }   /* a space follows: the text lines up with other lists */
+
+  /* all of them are disabled, and the browser would draw them grey */
+  input[type='checkbox'] {
+    appearance: none;
+    position: relative;
+    width: 16px;
+    height: 16px;
+    margin-block: 0;
+    vertical-align: -2.5px;
+    border: 1.5px solid var(--input-line);
+    border-radius: 4px;
+
+    &:checked {
+      border-color: var(--accent);
+      background: var(--accent);
+
+      &::after {   /* a check mark: two sides of a turned box */
+        content: '';
+        position: absolute;
+        top: 1px;
+        left: 4px;
+        width: 3.5px;
+        height: 7px;
+        border: solid var(--on-accent);
+        border-width: 0 1.8px 1.8px 0;
+        rotate: 42deg;
+      }
+    }
+  }
+
+  blockquote {
+    margin-inline: 0;
+    padding-inline-start: 16px;
+    border-inline-start: 3px solid var(--quote);
+    color: var(--soft);
+  }
+
+  dt { font-weight: 600; }
+  dd { margin: 0 0 7px; margin-inline-start: 24px; }
+
+  code, tt, samp, kbd, pre { font-family: var(--font-mono); letter-spacing: 0; }
+  code, tt, samp, kbd { font-size: 0.875em; }   /* 14px in a paragraph */
+  code, tt, kbd { padding: 2px 5px; border-radius: 4px; background: var(--sunken); }
+  code, tt { white-space: break-spaces; }
+  kbd { border: 1px solid var(--field-line); }
+
+  pre {
+    padding: 18px 20px;
+    overflow: auto;
+    border-radius: 6px;
+    background: var(--sunken);
+    font-size: 13.5px;
+    line-height: 22px;
+
+    :is(code, tt, samp, kbd) { padding: 0; border: 0; background: none; font-size: inherit; white-space: inherit; }
+  }
+
+  > pre.frontmatter:first-child { margin-bottom: 35px; color: var(--soft); white-space: pre-wrap; }
+
+  table {
+    display: block;   /* scrolls sideways by itself, and is still a table to screen readers */
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
+    border-collapse: collapse;
+    font-size: 15px;
+    line-height: 24px;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td { padding: 9px 28px 9px 0; border-bottom: 1px solid var(--line); }
+  th { color: var(--soft); font-size: 13.5px; font-weight: 600; }
+  th:not([align]) { text-align: inherit; }   /* from the row, which may have an align attribute */
+  [bgcolor] { color-scheme: light; color: var(--ink); }   /* chosen for dark text on a light page */
+
+  img, video, audio, canvas { max-width: 100%; }
+  img { object-fit: contain; }   /* one with only a height that is wider than the page */
+  :is(img, video)[width] { height: auto; }
+  img[align='left' i] { margin-inline-end: 20px; }
+  img[align='right' i] { margin-inline-start: 20px; }
+
+  figure { margin-inline: 0; }
+  figcaption { color: var(--soft); font-size: 14px; line-height: 22px; }
+
+  summary { cursor: pointer; }
+  details[open] > summary { margin-bottom: 7px; }
+  summary > :is(h1, h2, h3, h4, h5, h6) { display: inline-block; margin-block: 0; }   /* beside the arrow */
+
+  fieldset { min-width: 0; }   /* or a long word in it would widen the page */
+
+  /* no footnotes in our Markdown, but in HTML taken from GitHub */
+  .footnotes { margin-top: 42px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--soft); font-size: 14px; line-height: 24px; }
+  [data-footnote-ref] { &::before { content: '['; } &::after { content: ']'; } }
+
+  > :first-child { margin-top: 0; }
+  > :first-child > :is(h1, h2, h3, h4, h5, h6):first-child,
+  :is(blockquote, li, th, td, dd) > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+  :is(blockquote, th, td, dd, figure) > :last-child { margin-bottom: 0; }
+
+  [hidden] { display: none !important; }
+
+  /* Highlighted code. Kinds that are not named here have the color of what is around them. */
+  .hljs-keyword, .hljs-type, .hljs-literal, .hljs-operator, .hljs-doctag, .hljs-selector-tag,
+  .hljs-template-tag, .hljs-variable.language_ { color: var(--code-1); }
+
+  .hljs-string, .hljs-regexp, .hljs-deletion { color: var(--code-2); }
+
+  .hljs-title, .hljs-section, .hljs-name, .hljs-attribute, .hljs-selector-class, .hljs-selector-id,
+  .hljs-selector-attr, .hljs-selector-pseudo, .hljs-template-variable { color: var(--code-3); }
+
+  .hljs-number, .hljs-built_in, .hljs-attr, .hljs-meta, .hljs-symbol, .hljs-bullet, .hljs-variable,
+  .hljs-addition { color: var(--code-4); }
+
+  .hljs-comment, .hljs-quote, .hljs-code, .hljs-formula { color: var(--soft); }
+  .hljs-subst { color: var(--ink); }
+  .hljs-section, .hljs-strong { font-weight: 700; }
+  .hljs-emphasis { font-style: italic; }
+}

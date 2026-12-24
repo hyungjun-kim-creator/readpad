@@ -329,6 +329,70 @@ test('문서 안의 id가 프로그램 화면과 겹쳐도 된다', async () => 
   await close()
 })
 
+test('정렬을 지킨다', async () => {
+  const { page, close } = await start(['align.md'], {
+    'align.md': '| a | b | c |\n|:-:|-:|---|\n| 1 | 2 | 3 |\n\n<h1 align="center">제목</h1>\n\n<p align="center">문단</p>\n\n' +
+      '<table align="center"><tr align="right"><th>가</th><td>나</td></tr></table>\n',
+  })
+  const aligns = (selector) => page.locator(`#preview ${selector}`).evaluateAll((els) => els.map((el) => getComputedStyle(el).textAlign))
+  for (const row of ['thead', 'tbody']) {
+    expect(await aligns(`table:first-child ${row} :is(th, td)`)).toEqual([expect.stringMatching(/center$/), expect.stringMatching(/right$/), 'start'])
+  }
+  expect(await aligns('> [align=center]:not(table)')).toEqual(Array(2).fill(expect.stringMatching(/center$/)))
+  expect(await aligns('[align=right] > *')).toEqual(Array(2).fill(expect.stringMatching(/right$/)))
+  const [left, right] = await page.locator('#preview > table[align]').evaluate((el) => {
+    const [box, around] = [el, el.previousElementSibling].map((e) => e.getBoundingClientRect())
+    return [box.left - around.left, around.right - box.right]
+  })
+  expect(left).toBeGreaterThan(50)
+  expect(Math.abs(left - right)).toBeLessThanOrEqual(1)
+  await close()
+})
+
+test('그림은 찌그러지지 않고 폭을 넘지 않는다', async () => {
+  const sizes = ['', 'height="20"', 'width="100"', 'width="4000" height="2000"', 'width="100" height="100"']
+  const { page, close } = await start(['sizes.md'], {
+    'wide.svg': '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>',
+    'sizes.md': sizes.map((size) => `<p><img src="wide.svg" ${size}></p>\n`).join('\n'),
+  })
+  await page.waitForFunction(() => [...document.querySelectorAll('#preview img')].every((img) => img.naturalWidth > 0))
+  const shown = await page.locator('#preview img').evaluateAll((els) => els.map((el) => {
+    const { width, height } = el.getBoundingClientRect()
+    return [width, height]
+  }))
+  const room = await page.locator('#preview p').first().evaluate((el) => el.clientWidth)
+  expect(shown).toEqual([[200, 100], [40, 20], [100, 50], [room, room / 2], [100, 50]])
+  await close()
+})
+
+test('문서의 class 는 화면 모양을 빌리지 못한다', async () => {
+  const { page, close } = await start(['class.md'], {
+    'class.md': '첫 문단\n\n<div>글</div>\n\n<div class="tab primary recent btn cm-editor frontmatter">글</div>\n\n끝\n',
+  })
+  const [plain, named] = await page.locator('#preview > div').evaluateAll((els) => els.map((el) => {
+    const { background, border, borderRadius, padding, margin, color, font, display } = getComputedStyle(el)
+    return { background, border, borderRadius, padding, margin, color, font, display }
+  }))
+  expect(named).toEqual(plain)
+  await close()
+})
+
+test('넓은 표와 코드는 안에서만 옆으로 움직인다', async () => {
+  const long = 'abcdefghij'.repeat(30)
+  const { page, close } = await start(['wide.md'], {
+    'wide.md': `| ${long} | b |\n|---|---|\n| 1 | 2 |\n\n\`\`\`\n${long}\n\`\`\`\n\n# ${long}\n\nhttps://example.com/${long}\n\n` +
+      `- \`${long}\`\n\n> ${long}\n\n<fieldset><legend>묶음</legend>${long}</fieldset>\n\n<kbd>${long}</kbd>\n`,
+  })
+  const overflow = (selector) => page.locator(selector).evaluate((el) => el.scrollWidth - el.clientWidth)
+  for (const mode of ['view', 'edit']) {
+    expect(await page.locator('#workspace').getAttribute('data-mode')).toBe(mode)
+    expect(await overflow('#preview-pane')).toBeLessThanOrEqual(0)
+    for (const wide of ['table', 'pre']) expect(await overflow(`#preview ${wide}`)).toBeGreaterThan(100)
+    await page.keyboard.press('Control+e')
+  }
+  await close()
+})
+
 test('탭 줄 키보드 조작', async () => {
   const { page, active, close } = await start(['basic.md', '다른 문서.md', 'empty.md'])
   await active.focus()

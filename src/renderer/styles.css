@@ -1,5 +1,4 @@
-@import 'github-markdown-css/github-markdown.css';
-@import 'highlight.js/styles/github-adaptive.css';
+@import './document.css';
 
 @font-face {
   font-family: 'Pretendard Variable';
@@ -375,9 +374,9 @@ body > #workspace {
 
     > #preview {
       box-sizing: border-box;
-      max-width: 900px;
+      max-width: 776px;
       margin: 0 auto;
-      padding: 56px 40px 64px;   /* the first line stays below the find bar */
+      padding: 56px 48px 112px;   /* the first line stays below the find bar */
     }
   }
 
@@ -386,10 +385,12 @@ body > #workspace {
   &[data-mode='edit'] {
     > #editor-pane { display: block; }
     > #toc { flex-basis: 196px; }
+    > #preview-pane > #preview { padding-inline: 36px; }
   }
 
   @media (width < 720px) {
     &[data-mode] > #toc { flex-basis: 180px; }
+    &[data-mode] > #preview-pane > #preview { padding-inline: 24px; }
   }
 
   &[data-mode='empty'] {
@@ -681,26 +682,5 @@ body > #statusbar {
     background: var(--toast);
     color: var(--on-toast);
     box-shadow: var(--shadow);
-  }
-}
-
-.markdown-body {
-  --fontStack-sansSerif: var(--font);
-  --fontStack-monospace: var(--font-mono);
-  --bgColor-default: var(--paper);
-  --bgColor-muted: var(--sunken);
-  --bgColor-neutral-muted: var(--sunken);
-  --bgColor-attention-muted: var(--found);
-  --fgColor-default: var(--ink);
-  --fgColor-muted: var(--soft);
-  --fgColor-accent: var(--link);
-  --borderColor-default: var(--line);
-  --borderColor-muted: var(--line);
-  --borderColor-neutral-muted: var(--line);
-  word-break: keep-all;
-
-  .frontmatter {
-    border: 1px solid var(--line);
-    color: var(--soft);
   }
 }

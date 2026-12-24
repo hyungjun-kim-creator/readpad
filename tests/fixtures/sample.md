@@ -177,4 +177,25 @@ for file in "$HOME"/*.md; do echo "${file}"; done  # 주석
   <dd>원문과 문서를 나란히 봅니다.</dd>
 </dl>
 
+<figure>
+  <img src="../../brand/logo/png/readpad-symbol.png" width="96" alt="설명이 붙은 그림">
+  <figcaption>그림에 붙은 설명입니다.</figcaption>
+</figure>
+
+<table align="center">
+  <tr><th>표 안의 표</th><td><table><tr><td>안쪽 1</td><td>안쪽 2</td></tr></table></td></tr>
+  <tr bgcolor="#fff4d6"><th>칠한 줄</th><td>어두운 화면에서도 읽힙니다. <a href="other.md">링크</a></td></tr>
+</table>
+
+<details open>
+<summary><h3>제목이 든 접는 글</h3></summary>
+<ruby>漢字<rt>한자</rt></ruby>, <abbr title="HyperText Markup Language">HTML</abbr>, <samp>출력한 글</samp>, <var>변수</var>
+</details>
+
+긴 주소도 줄을 바꿉니다: https://example.com/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz/abcdefghijklmnopqrstuvwxyz
+
+각주가 붙은 글입니다.<sup><a href="#fn1" data-footnote-ref>1</a></sup>
+
+<section class="footnotes"><ol><li id="fn1">각주의 내용입니다.</li></ol></section>
+
 마지막 문단입니다. 여기까지 보이면 문서 전체를 본 것입니다.
