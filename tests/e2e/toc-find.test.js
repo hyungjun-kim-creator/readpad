@@ -1167,15 +1167,15 @@ test('원문을 스크롤하면 미리보기가 먼저 끝에 닿아도 원문�
   const s = await start({ 'a.md': doc })
   const { page, current, toc, toggle, close } = s
   await toggle('edit')
-  await scrollEditorTo(s, 14 * 15)
+  await scrollEditorTo(s, 15 * 15)   // depends on the heights in document.css
   expect(await previewLeft(page)).toBeLessThanOrEqual(2)
   expect(await editorAtEnd(page)).toBe(false)
-  expect(await current()).toEqual(['제목 14'])
+  expect(await current()).toEqual(['제목 15'])
   for (const visible of [false, true]) {
     await page.keyboard.press('Control+Shift+O')
     await expect.poll(() => toc.isVisible()).toBe(visible)
     await settle(page)
-    expect(await current()).toEqual(['제목 14'])
+    expect(await current()).toEqual(['제목 15'])
   }
   await page.locator('.cm-scroller').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await expect.poll(current).toEqual(['제목 19'])

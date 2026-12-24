@@ -662,6 +662,9 @@ body > #findbar:not([hidden]) {
   }
 }
 
+/* With a text color, or the current match would keep its black one on dark blue. CodeMirror draws its own. */
+.markdown-body::selection, input::selection { background: var(--select); color: var(--ink); }
+
 body > #workspace ::highlight(find) { background-color: var(--found); color: var(--ink); }
 body > #workspace ::highlight(find-current) { background-color: var(--found-now); color: var(--on-found-now); }
 
