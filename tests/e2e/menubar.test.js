@@ -564,7 +564,7 @@ test('긴 최근 파일 목록도 창 안에서 끝까지 고를 수 있다', as
   const outside = () => oldest.evaluate((el) => ({
     list: Math.max(el.parentElement.getBoundingClientRect().bottom - innerHeight, 0),
     item: Math.max(el.getBoundingClientRect().bottom - innerHeight, 0),
-    program: Math.abs(document.getElementById('topbar').getBoundingClientRect().top),
+    program: Math.abs(document.getElementById('titlebar').getBoundingClientRect().top),
   }))
 
   await press('Alt', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight')

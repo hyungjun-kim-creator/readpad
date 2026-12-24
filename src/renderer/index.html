@@ -8,8 +8,13 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
+  <!-- what drags the window stands after the tabs, or the ones scrolled out of sight would cancel it -->
+  <div id="titlebar">
+    <div id="tabstrip" role="tablist"></div>
+    <div id="app-icon"><img src="app-16.svg" alt=""></div>
+    <div id="grip"></div>
+  </div>
   <header id="topbar"><nav id="menubar"></nav><div id="mode-switch"></div></header>
-  <div id="tabstrip" role="tablist"></div>
   <main id="workspace" data-mode="view">
     <aside id="toc" aria-label="목차"></aside>
     <section id="editor-pane"></section>

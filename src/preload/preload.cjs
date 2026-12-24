@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('api', {
   edit: send('edit'),
   setDirty: send('set-dirty'),
   onWindowRestored: on('window-restored'),
+  onTitleMouseDown: on('title-mousedown'),
   onCloseRequested: on('close-requested'),
   closeWindow: send('close-window'),
   appInfo: call('app-info'),

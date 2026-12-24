@@ -384,6 +384,7 @@ statusbarEl.addEventListener('mousedown', (event) => event.preventDefault())
 api.onOpenDoc((doc) => files.openDocs([doc]))
 api.onFileEvent(files.handleFileEvent)
 api.onWindowRestored(() => files.checkConflict(store.active))
+api.onTitleMouseDown(menubar.close)
 api.onCloseRequested(files.requestWindowClose)
 // Asked before ready(), so the answer is here before the first document and the panel does not vanish under the reader.
 api.getSettings().then((settings) => showToc(settings.tocVisible))

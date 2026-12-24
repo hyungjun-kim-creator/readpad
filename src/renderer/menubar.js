@@ -85,7 +85,7 @@ export function createMenubar(navEl, switchEl, { menus, getContext, run, getRece
   async function openSub(row, focusFirst) {
     if (!sub) {
       const { box } = menu
-      const opened = sub = { row, box: createBox(row.firstChild.textContent, box.offsetLeft + box.offsetWidth, box.offsetTop + row.offsetTop) }
+      const opened = sub = { row, box: createBox(row.firstChild.textContent, box.offsetLeft + box.offsetWidth, box.offsetTop + row.offsetTop - box.scrollTop) }
       opened.box.hidden = true
       row.ariaExpanded = 'true'
       const paths = await getRecent()

@@ -1,0 +1,164 @@
+import { expect, test } from 'vitest'
+import { launch } from './helpers.js'
+
+const many = Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`문서 ${i}.md`, `# ${i}\n`]))
+
+async function start(files = { 'a.md': '가\n' }) {
+  const s = await launch({ files, open: Object.keys(files) })
+  await expect.poll(() => s.page.locator('#tabstrip .tab').count()).toBe(Object.keys(files).length)
+  return s
+}
+
+const openMenu = (page, label) => page.locator('#menubar > button', { hasText: label }).click()
+const rect = (locator) => locator.evaluate((el) => {
+  const { left, right, top, bottom, width } = el.getBoundingClientRect()
+  return { left, right, top, bottom, width }
+})
+
+test('맨 윗줄에서 탭만 끌리지 않는다', async () => {
+  const { page, close } = await start(many)
+  const region = (selector) => page.locator(selector).evaluateAll((els) => els.map((el) => getComputedStyle(el).appRegion))
+  for (const selector of ['#titlebar', '#app-icon', '#grip']) expect(await region(selector)).toEqual(['drag'])
+  expect(await region('#tabstrip .tab')).toEqual(Array(15).fill('no-drag'))
+  expect(await region('#help-dialog')).toEqual(['no-drag'])
+  // A later element wins, also over the tabs that are scrolled out of sight.
+  expect(await page.evaluate(() => ['app-icon', 'grip'].map((id) => !!(document.getElementById('tabstrip')
+    .compareDocumentPosition(document.getElementById(id)) & Node.DOCUMENT_POSITION_FOLLOWING)))).toEqual([true, true])
+  expect((await rect(page.locator('#app-icon'))).width).toBe(44)
+  expect((await rect(page.locator('#grip'))).width).toBe(48)
+  // the rest belongs to the buttons of Windows
+  expect(await page.evaluate(() => innerWidth) - (await rect(page.locator('#titlebar'))).width).toBeGreaterThan(100)
+  await close()
+})
+
+test('확대해도 Windows 버튼과 맨 윗줄의 높이가 같다', async () => {
+  const zoom = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())
+  const sameHeight = async (page) => {
+    await page.evaluate(() => {
+      const el = document.createElement('div')
+      el.id = 'overlay-height'
+      el.style.cssText = 'position: fixed; height: env(titlebar-area-height)'
+      document.body.append(el)
+    })
+    const heights = () => page.evaluate(() => ['titlebar', 'overlay-height']
+      .map((id) => document.getElementById(id).getBoundingClientRect().height))
+    await expect.poll(async () => Math.abs((await heights())[1] - 42)).toBeLessThanOrEqual(1)
+    expect((await heights())[0]).toBeCloseTo(42, 1)
+    await page.evaluate(() => document.getElementById('overlay-height').remove())
+  }
+  const first = await start()
+  await sameHeight(first.page)
+  for (let i = 0; i < 4; i++) await first.page.keyboard.press('Control+=')
+  await expect.poll(() => zoom(first.app)).toBeCloseTo(1.1 ** 4, 2)
+  await sameHeight(first.page)
+  await first.close()
+
+  const again = await launch({ userData: first.userData })
+  expect(await zoom(again.app)).toBeCloseTo(1.1 ** 4, 2)
+  await sameHeight(again.page)
+  await again.close()
+})
+
+test('Windows가 어두워지면 창 버튼 기호도 따라간다', async () => {
+  const { app, close } = await start()
+  await app.evaluate(({ BrowserWindow }) => {
+    globalThis.__overlays = []
+    BrowserWindow.getAllWindows()[0].setTitleBarOverlay = (options) => { globalThis.__overlays.push(options) }
+  })
+  const setTheme = (theme) => app.evaluate(({ nativeTheme }, theme) => { nativeTheme.themeSource = theme }, theme)
+  const symbol = () => app.evaluate(() => globalThis.__overlays.at(-1)?.symbolColor)
+  await setTheme('light')   // whatever this PC is set to, the next one is a change
+  await setTheme('dark')
+  await expect.poll(symbol).toBe('#f4f4f4')
+  await setTheme('light')
+  await expect.poll(symbol).toBe('#1b1b1b')
+  await close()
+})
+
+test('창이 닫힌 뒤에 온 신호는 오류를 내지 않는다', async () => {
+  const { app, close } = await start()
+  // an error here would be a message box of Electron; emitted by hand, it comes back to the test
+  await app.evaluate(({ app, BrowserWindow, ipcMain, nativeTheme }) => {
+    app.removeAllListeners('window-all-closed')
+    app.on('window-all-closed', () => {})
+    BrowserWindow.getAllWindows()[0].destroy()
+    nativeTheme.emit('updated')
+    ipcMain.emit('set-zoom', {}, 1.5)
+    ipcMain.emit('edit', {}, 'copy')
+  })
+  await close()
+})
+
+test('제목 줄을 누르면 열린 메뉴가 닫힌다', async () => {
+  const { app, page, close } = await start()
+  await page.keyboard.press('Control+e')
+  const inEditor = () => page.evaluate(() => document.activeElement.matches('.cm-content'))
+  await expect.poll(inEditor).toBe(true)
+  for (const open of [() => openMenu(page, '파일'), async () => {
+    await page.keyboard.press('Alt')
+    await page.keyboard.press('ArrowDown')
+  }]) {
+    await open()
+    expect(await page.locator('#menubar [role=menu]').count()).toBe(1)
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('title-mousedown'))
+    await expect.poll(() => page.locator('#menubar [role=menu]').count()).toBe(0)
+    expect(await inEditor()).toBe(true)
+  }
+  await close()
+})
+
+test('넘치는 탭은 휠로 넘긴다', async () => {
+  const { page, close } = await start(many)
+  await page.keyboard.press('Control+Tab')   // from the last tab to the first
+  const strip = page.locator('#tabstrip')
+  const left = () => strip.evaluate((el) => el.scrollLeft)
+  await expect.poll(left).toBe(0)
+  await strip.locator('.tab').first().hover()
+  await page.mouse.wheel(0, 300)
+  await expect.poll(left).toBeGreaterThan(0)
+  await page.mouse.wheel(0, -600)
+  await expect.poll(left).toBe(0)
+  await close()
+})
+
+test('창은 400×300보다 작아지지 않는다', async () => {
+  const { app, close } = await start()
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getMinimumSize())).toEqual([400, 300])
+  await close()
+})
+
+test('가장 작은 창에서도 메뉴와 스위치를 누를 수 있다', async () => {
+  const { app, page, close } = await start()
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(400, 300))
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(400)
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
+  const buttons = page.locator('#menubar > button, #mode-switch > button')
+  expect(await buttons.count()).toBe(6)
+  let end = 0
+  for (const button of await buttons.all()) {
+    const { left, right, top, bottom } = await rect(button)
+    expect(left).toBeGreaterThanOrEqual(end - 1)   // the two sides of the switch share a border
+    expect(top).toBeGreaterThanOrEqual(42)
+    expect(bottom).toBeLessThanOrEqual(84)
+    end = right
+  }
+  expect(end).toBeLessThanOrEqual(size.width)
+
+  await openMenu(page, '파일')
+  const menu = page.locator('#menubar [role=menu]')
+  const box = await rect(menu)
+  expect(box.right).toBeLessThanOrEqual(size.width)
+  expect(box.bottom).toBeLessThanOrEqual(size.height)
+  await menu.hover()
+  await page.mouse.wheel(0, 1000)
+  const last = menu.locator('[role=menuitem]').last()
+  await expect.poll(async () => (await rect(last)).bottom).toBeLessThanOrEqual(box.bottom)
+
+  // also in a scrolled menu the submenu starts beside its item
+  const recent = menu.locator('[data-submenu]')
+  await recent.click()
+  await expect.poll(() => menu.count()).toBe(2)
+  const first = menu.nth(1).locator('[role=menuitem]').first()
+  await expect.poll(async () => Math.abs((await rect(first)).top - (await rect(recent)).top)).toBeLessThanOrEqual(1)
+  await close()
+})

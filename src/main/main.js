@@ -55,6 +55,14 @@ const reason = (e) => REASONS[e.code] ?? e.message
 const isString = (v) => typeof v === 'string'
 const clampZoom = (factor) => Math.min(Math.max(factor, 0.5), 3)
 
+// The buttons of Windows on the page's own top row: #titlebar in styles.css, --ink for the symbols.
+// They do not zoom with the page. Transparent, so that they darken with it behind a dialog.
+const titleBar = (zoom) => ({
+  color: '#00000000',
+  symbolColor: nativeTheme.shouldUseDarkColors ? '#f4f4f4' : '#1b1b1b',
+  height: Math.round(42 * zoom),
+})
+
 // Reads and writes are synchronous, and the watcher learns the bytes in the same tick:
 // no check can run in between and report our own save or an old content.
 
@@ -210,6 +218,7 @@ function registerIpc() {
       if (!Number.isFinite(factor)) return
       const zoom = clampZoom(factor)
       win.webContents.setZoomFactor(zoom)
+      win.setTitleBarOverlay(titleBar(zoom))
       updateSettings({ ...settings, zoom })
     },
     edit: (cmd) => { if (['cut', 'copy', 'paste'].includes(cmd)) win.webContents[cmd]() },
@@ -220,7 +229,9 @@ function registerIpc() {
     },
   }
   for (const [channel, fn] of Object.entries(calls)) ipcMain.handle(channel, (_event, ...args) => fn(...args))
-  for (const [channel, fn] of Object.entries(messages)) ipcMain.on(channel, (_event, ...args) => fn(...args))
+  for (const [channel, fn] of Object.entries(messages)) {
+    ipcMain.on(channel, (_event, ...args) => { if (win) fn(...args) })   // a last one can arrive after the window is gone
+  }
   ipcMain.once('painted', () => {
     if (!READPAD_STARTUP_LOG) return
     const elapsed = Math.round(Date.now() - process.getCreationTime())
@@ -244,6 +255,10 @@ function startBounds({ x, y, width, height }) {
 function createWindow() {
   win = new BrowserWindow({
     ...startBounds(settings.window),
+    minWidth: 400,
+    minHeight: 300,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBar(settings.zoom),
     // --paper in styles.css, so that a dark start does not flash white
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#26282c' : '#ffffff',
     webPreferences: {
@@ -261,6 +276,8 @@ function createWindow() {
   webContents.on('will-navigate', (event) => event.preventDefault())
   webContents.on('render-process-gone', () => { rendererReady = false })
 
+  // WM_NCLBUTTONDOWN: the page never hears of a press where the window can be dragged, and an open menu has to close
+  win.hookWindowMessage(0x00A1, () => send('title-mousedown'))
   win.on('focus', () => watcher.recheck())
   win.on('restore', () => send('window-restored'))
   win.on('close', (event) => {
@@ -309,6 +326,7 @@ function start() {
       callback({ cancel: /^file:/i.test(url) && !/^file:\/\/\/[a-z]:\//i.test(url) })
     })
     createWindow()
+    nativeTheme.on('updated', () => win?.setTitleBarOverlay(titleBar(settings.zoom)))
   })
 }
 
