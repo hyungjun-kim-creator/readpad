@@ -69,8 +69,10 @@ async function keepingClipboard(app, fn) {
       const now = (await clipboard.read()).flatMap((item) => item.types).sort()
       return { sameText: await clipboard.readText() === text, before: types, now }
     })
-    expect(restored.now).toEqual(restored.before)
     expect(restored.sameText).toBe(true)
+    // a marker of Windows without content, which Electron reads but cannot write
+    const formats = (types) => types.filter((type) => !type.includes('format="EnterpriseDataProtectionId"'))
+    expect(formats(restored.now)).toEqual(formats(restored.before))
   }
 }
 

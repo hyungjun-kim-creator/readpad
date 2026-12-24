@@ -165,7 +165,7 @@ body > #topbar {
   align-items: center;
   box-sizing: border-box;
   height: 42px;
-  padding-right: 12px;
+  padding-right: 28px;   /* in line with the find bar, except in a narrow window */
   background: var(--bar);
   border-bottom: 1px solid var(--line);
   user-select: none;
@@ -727,6 +727,9 @@ body > #statusbar {
     color: HighlightText;
   }
 
+  body > #topbar > #menubar > [role='menu'] > [tabindex]:hover:not(:focus-visible, [aria-disabled='true']) { outline: 1px solid; outline-offset: -1px; }
+  /* the system paints all matches alike; inside the box a line can be seen */
+  body > #workspace ::highlight(find-current) { text-decoration: underline 0.12em; text-underline-offset: -0.04em; }
   body > #workspace > #editor-pane > .cm-editor .cm-searchMatch:not(.cm-searchMatch-selected) { outline: 1px solid; }
   body > #statusbar:not(:empty) { border: 1px solid; }
 }

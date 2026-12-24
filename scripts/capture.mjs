@@ -30,6 +30,7 @@ const SCREENS = {
   async find(page) {
     await page.keyboard.press('Control+f')
     await page.keyboard.type(WORD)
+    await page.keyboard.press('Enter')   // the current match among the others
   },
   menu: (page) => page.locator('#menubar > button', { hasText: '보기' }).click(),
   help: (page) => page.evaluate(() => document.querySelector('#help-dialog').showModal()),
