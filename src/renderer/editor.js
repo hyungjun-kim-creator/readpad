@@ -2,7 +2,7 @@ import { indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/com
 import { markdownKeymap, markdownLanguage } from '@codemirror/lang-markdown'
 import { syntaxHighlighting } from '@codemirror/language'
 import { getSearchQuery, openSearchPanel, search, SearchQuery, searchPanelOpen, setSearchQuery } from '@codemirror/search'
-import { EditorState, Prec } from '@codemirror/state'
+import { Compartment, EditorState, Prec } from '@codemirror/state'
 import { Decoration, keymap } from '@codemirror/view'
 import { classHighlighter } from '@lezer/highlight'
 import { basicSetup, EditorView } from 'codemirror'
@@ -48,6 +48,8 @@ const frontmatter = EditorView.decorations.compute(['doc'], ({ doc }) => {
   }
 })
 
+const textSize = new Compartment()
+
 export function createEditor(parent, { onChange, onScroll }) {
   const extensions = [
     // typing ( or " must not add the closing one
@@ -59,6 +61,7 @@ export function createEditor(parent, { onChange, onScroll }) {
     keymap.of([indentWithTab]),   // Esc and then Tab still leaves the editor
     syntaxHighlighting(classHighlighter),
     frontmatter,
+    textSize.of([]),
     search({ top: true }),
     EditorView.lineWrapping,
     EditorState.phrases.of(PHRASES),
@@ -134,6 +137,10 @@ export function createEditor(parent, { onChange, onScroll }) {
       // CodeMirror notes the position on scroll events only, and on focus it leaves the top for the last one noted
       scrollDOM.dispatchEvent(new Event('scroll'))
     },
+
+    // To be called when the text has another size. A text that does not fill the pane keeps its height,
+    // and CodeMirror would go on with the old rows. It measures them again for a new theme, even an empty one.
+    textResized: () => view.dispatch({ effects: textSize.reconfigure(EditorView.theme({})) }),
 
     // Typing must start where the reader is looking, not at an old place out of sight.
     bringCursorIntoView() {

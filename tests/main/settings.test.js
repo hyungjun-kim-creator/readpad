@@ -19,6 +19,12 @@ test('형이 틀린 값은 그 항목만 기본값', () => {
   fs.writeFileSync(file, JSON.stringify({ zoom: 'abc', tocVisible: false }))
   expect(loadSettings(file)).toMatchObject({ zoom: 1, tocVisible: false })
 })
+test('확대 비율은 0.5~3으로 자른다', () => {
+  for (const [saved, read] of [[1e9, 3], [0.1, 0.5]]) {
+    fs.writeFileSync(file, JSON.stringify({ zoom: saved }))
+    expect(loadSettings(file).zoom).toBe(read)
+  }
+})
 test('없어진 최근 파일은 뺀다', () => {
   fs.writeFileSync(file, JSON.stringify({ recent: [existing, path.join(dir, 'gone.md')] }))
   expect(loadSettings(file).recent).toEqual([existing])

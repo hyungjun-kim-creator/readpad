@@ -43,6 +43,7 @@
   --focus: light-dark(#1b1b1b, #ffffff);
   --quote: light-dark(#cdd2d9, #565a61);
   --dim: light-dark(#00000033, #00000088);
+  --zoom: 1;   /* of the text only; app.js sets it */
   --font: 'Pretendard Variable', sans-serif;
   --font-mono: Consolas, 'Pretendard Variable', monospace;
 }
@@ -374,9 +375,12 @@ body > #workspace {
 
     > #preview {
       box-sizing: border-box;
-      max-width: 776px;
+      zoom: var(--zoom);
+      /* Divided, because the space around the text does not grow. Above, it keeps the first line below the find bar. */
+      --side: calc(48px / var(--zoom));
+      max-width: calc(680px + 96px / var(--zoom));
       margin: 0 auto;
-      padding: 56px 48px 112px;   /* the first line stays below the find bar */
+      padding: calc(56px / var(--zoom)) var(--side) calc(112px / var(--zoom));
     }
   }
 
@@ -385,12 +389,12 @@ body > #workspace {
   &[data-mode='edit'] {
     > #editor-pane { display: block; }
     > #toc { flex-basis: 196px; }
-    > #preview-pane > #preview { padding-inline: 36px; }
+    > #preview-pane > #preview { --side: calc(36px / var(--zoom)); }
   }
 
   @media (width < 720px) {
     &[data-mode] > #toc { flex-basis: 180px; }
-    &[data-mode] > #preview-pane > #preview { padding-inline: 24px; }
+    &[data-mode] > #preview-pane > #preview { --side: calc(24px / var(--zoom)); }
   }
 
   &[data-mode='empty'] {
@@ -466,7 +470,7 @@ body > #workspace > #editor-pane > .cm-editor {
   height: 100%;
   outline: none;
 
-  .cm-scroller { font: 13.5px/24px var(--font-mono); }
+  .cm-scroller { font: calc(13.5px * var(--zoom))/calc(24px * var(--zoom)) var(--font-mono); }
   .cm-content { padding: 56px 0 16px; caret-color: var(--accent); }
   .cm-line { padding: 0 24px 0 12px; }
   .cm-cursor, .cm-dropCursor { margin-left: -1px; border-left: 2px solid var(--accent); }
@@ -485,7 +489,7 @@ body > #workspace > #editor-pane > .cm-editor {
     border: 0;
     background: var(--paper);
     color: var(--faint);
-    font-size: 12px;
+    font-size: calc(12px * var(--zoom));
   }
   .cm-activeLineGutter { background: none; color: var(--ink); }
   .cm-foldGutter { display: none !important; }   /* an arrow beside every paragraph, but none beside headings */

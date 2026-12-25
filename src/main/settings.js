@@ -11,6 +11,7 @@ export const DEFAULTS = {
   window: { width: 1100, height: 800, maximized: false },
 }
 
+export const clampZoom = (factor) => Math.min(Math.max(factor, 0.5), 3)   // the ends of ZOOM_STEPS in zoom.js
 const positive = (v, fallback) => (Number.isFinite(v) && v > 0 ? v : fallback)
 const bool = (v, fallback) => (typeof v === 'boolean' ? v : fallback)
 
@@ -28,7 +29,7 @@ export function loadSettings(file) {
       .filter((p) => typeof p === 'string' && (isUncPath(p) || fs.existsSync(p)))
       .slice(0, MAX_RECENT),
     tocVisible: bool(raw?.tocVisible, DEFAULTS.tocVisible),
-    zoom: positive(raw?.zoom, DEFAULTS.zoom),
+    zoom: clampZoom(positive(raw?.zoom, DEFAULTS.zoom)),
     window: {
       width: positive(win?.width, DEFAULTS.window.width),
       height: positive(win?.height, DEFAULTS.window.height),

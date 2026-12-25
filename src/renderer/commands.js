@@ -1,3 +1,5 @@
+import { ZOOM_STEPS } from './zoom.js'
+
 const sep = { separator: true }
 const item = (id, label, accel, extra) => ({ id, label, ...(accel && { accel }), ...extra })
 
@@ -60,12 +62,14 @@ export function matchAccelerator({ key, ctrlKey, shiftKey, altKey }) {
   return ACCELS.get(`Ctrl+${shiftKey ? 'Shift+' : ''}${name}`) ?? null
 }
 
-export function isEnabled(id, { hasTab, mode, dirty, untitled, canUndo, canRedo }) {
+export function isEnabled(id, { hasTab, mode, dirty, untitled, canUndo, canRedo, zoom }) {
   const editing = hasTab && mode === 'edit'
   switch (id) {
     case 'file.save': return hasTab && (dirty || untitled)
     case 'edit.undo': return editing && canUndo
     case 'edit.redo': return editing && canRedo
+    case 'view.zoomIn': return hasTab && zoom < ZOOM_STEPS.at(-1)
+    case 'view.zoomOut': return hasTab && zoom > ZOOM_STEPS[0]
     case 'edit.cut':
     case 'edit.paste':
     case 'edit.replace': return editing
@@ -78,7 +82,8 @@ export function isEnabled(id, { hasTab, mode, dirty, untitled, canUndo, canRedo 
     case 'view.toggleMode':
     case 'view.toggleToc':
     case 'view.nextTab':
-    case 'view.prevTab': return hasTab
+    case 'view.prevTab':
+    case 'view.zoomReset': return hasTab
     default: return true
   }
 }

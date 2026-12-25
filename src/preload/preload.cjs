@@ -23,7 +23,6 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: call('get-settings'),
   patchSettings: send('patch-settings'),
   openExternal: send('open-external'),
-  setZoom: send('set-zoom'),
   edit: send('edit'),
   setDirty: send('set-dirty'),
   onWindowRestored: on('window-restored'),

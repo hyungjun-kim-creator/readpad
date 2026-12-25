@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen, session
 import { decodeFile, encodeFile, savedInfo } from './file-codec.js'
 import { createWatcher } from './file-watch.js'
 import { createAllowList, fileArgsFromArgv, resolveLinked } from './paths.js'
-import { addRecent, DEFAULTS, loadSettings, saveSettings } from './settings.js'
+import { addRecent, clampZoom, DEFAULTS, loadSettings, saveSettings } from './settings.js'
 
 const FILTERS = [{ name: 'Markdown 문서', extensions: ['md', 'markdown'] }]
 const NO_ACCESS = '파일이 읽기 전용이거나 접근 권한이 없습니다.'
@@ -54,14 +54,13 @@ function updateSettings(next) {
 
 const reason = (e) => REASONS[e.code] ?? e.message
 const isString = (v) => typeof v === 'string'
-const clampZoom = (factor) => Math.min(Math.max(factor, 0.5), 3)
 
 // The buttons of Windows on the page's own top row: #titlebar in styles.css, --ink for the symbols.
-// They do not zoom with the page. Transparent, so that they darken with it behind a dialog.
-const titleBar = (zoom) => ({
+// Transparent, so that they darken with the page behind a dialog.
+const titleBar = () => ({
   color: '#00000000',
   symbolColor: nativeTheme.shouldUseDarkColors ? '#f4f4f4' : '#1b1b1b',
-  height: Math.round(42 * zoom),
+  height: 42,
 })
 
 // Reads and writes are synchronous, and the watcher learns the bytes in the same tick:
@@ -205,22 +204,16 @@ function registerIpc() {
     },
     'file-event-seen': () => { unseen.shift() },
     'close-doc': (p) => { if (isString(p)) watcher.unwatch(p) },
-    // the other settings change only through what the user does (recent files, zoom, window)
+    // the other settings change only through what the user does (recent files, window)
     'patch-settings': (patch) => {
       if (typeof patch?.tocVisible === 'boolean') updateSettings({ ...settings, tocVisible: patch.tocVisible })
+      if (Number.isFinite(patch?.zoom)) updateSettings({ ...settings, zoom: clampZoom(patch.zoom) })
     },
     'open-external': (address) => {
       const url = isString(address) && URL.parse(address)
       if (url && ['http:', 'https:'].includes(url.protocol)) {
         shell.openExternal(url.href).catch((e) => console.error('openExternal failed:', e))
       }
-    },
-    'set-zoom': (factor) => {
-      if (!Number.isFinite(factor)) return
-      const zoom = clampZoom(factor)
-      win.webContents.setZoomFactor(zoom)
-      win.setTitleBarOverlay(titleBar(zoom))
-      updateSettings({ ...settings, zoom })
     },
     edit: (cmd) => { if (['cut', 'copy', 'paste'].includes(cmd)) win.webContents[cmd]() },
     'set-dirty': (value) => { if (typeof value === 'boolean') dirty = value },
@@ -259,7 +252,7 @@ function createWindow() {
     minWidth: 400,
     minHeight: 300,
     titleBarStyle: 'hidden',
-    titleBarOverlay: titleBar(settings.zoom),
+    titleBarOverlay: titleBar(),
     // --paper in styles.css, so that a dark start does not flash white
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#26282c' : '#ffffff',
     webPreferences: {
@@ -267,7 +260,6 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      zoomFactor: settings.zoom,
     },
   })
   if (settings.window.maximized) win.maximize()
@@ -276,6 +268,8 @@ function createWindow() {
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   webContents.on('will-navigate', (event) => event.preventDefault())
   webContents.on('render-process-gone', () => { rendererReady = false })
+  // Chromium still has the zoom of the whole window that an earlier version set, and webPreferences do not clear it.
+  webContents.on('did-navigate', () => webContents.setZoomFactor(1))
 
   // WM_NCLBUTTONDOWN: the page never hears of a press where the window can be dragged, and an open menu has to close
   win.hookWindowMessage(0x00A1, () => send('title-mousedown'))
@@ -305,7 +299,6 @@ function createWindow() {
 
 function start() {
   settings = loadSettings(settingsFile)
-  settings.zoom = clampZoom(settings.zoom)
   openFromArgs(fileArgsFromArgv(process.argv, process.cwd()))
   Menu.setApplicationMenu(null)
   registerIpc()
@@ -327,7 +320,7 @@ function start() {
       callback({ cancel: /^file:/i.test(url) && !/^file:\/\/\/[a-z]:\//i.test(url) })
     })
     createWindow()
-    nativeTheme.on('updated', () => win?.setTitleBarOverlay(titleBar(settings.zoom)))
+    nativeTheme.on('updated', () => win?.setTitleBarOverlay(titleBar()))
   })
 }
 

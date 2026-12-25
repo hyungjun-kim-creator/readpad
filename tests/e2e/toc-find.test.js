@@ -9,7 +9,7 @@ const wrapped = Array.from({ length: 60 }, (_, i) => `## 제목 ${i}\n\n${'긴 �
 
 async function start(files, open = Object.keys(files), userData) {
   const s = await launch({ files, open, userData })
-  const { app, page } = s
+  const { page } = s
   const tabs = page.locator('#tabstrip [role=tab]')
   const links = page.locator('#toc a')
   const findbar = page.locator('#findbar')
@@ -55,7 +55,7 @@ async function start(files, open = Object.keys(files), userData) {
       const pane = document.getElementById('preview-pane').getBoundingClientRect()
       return r.height > 0 && r.top >= pane.top - 2 && r.bottom <= pane.bottom
     }),
-    zoom: () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor()),
+    zoom: () => page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--zoom'))),
     highlighted: () => page.evaluate(() => [...CSS.highlights.get('find') ?? []]
       .map((r) => (r.startContainer.isConnected ? r.toString() : 'gone'))),
   }
@@ -495,11 +495,11 @@ test('확대와 축소는 기억된다', async () => {
   }
   await press('Control+=', 1.1)
   await press('Control+0', 1)
-  await press('Control+-', 0.909)
-  await expect.poll(() => page.evaluate(async () => (await window.api.getSettings()).zoom)).toBeCloseTo(0.909, 2)
+  await press('Control+-', 0.9)
+  await expect.poll(() => page.evaluate(async () => (await window.api.getSettings()).zoom)).toBeCloseTo(0.9, 2)
   await close()
   const again = await start({ 'a.md': '가\n' }, ['a.md'], userData)
-  expect(await again.zoom()).toBeCloseTo(0.909, 2)
+  await expect.poll(again.zoom).toBeCloseTo(0.9, 2)
   await again.close()
 })
 
@@ -508,14 +508,165 @@ test('한계를 넘겨 눌러도 쌓이지 않는다', async () => {
   for (let i = 0; i < 15; i++) await page.keyboard.press('Control+=')
   await expect.poll(zoom).toBeCloseTo(3, 2)
   await page.keyboard.press('Control+-')
-  await expect.poll(zoom).toBeCloseTo(3 / 1.1, 2)
+  await expect.poll(zoom).toBeCloseTo(2.5, 2)
   for (let i = 0; i < 25; i++) await page.keyboard.press('Control+-')
   await expect.poll(zoom).toBeCloseTo(0.5, 2)
   await page.keyboard.press('Control+=')
-  await expect.poll(zoom).toBeCloseTo(0.55, 2)
-  // two steps that leave a rounding error, then the reset
+  await expect.poll(zoom).toBeCloseTo(0.67, 2)
+  // two steps there and back, then the reset
   for (const key of ['Control+0', 'Control+=', 'Control+=', 'Control+-', 'Control+-', 'Control+0', 'Control+=']) await page.keyboard.press(key)
   await expect.poll(zoom).toBeCloseTo(1.1, 2)
+  await close()
+})
+
+const zoomTo = async ({ page, zoom }, key, factor) => {
+  for (let i = 0; i < 12 && await zoom() !== factor; i++) await page.keyboard.press(key)
+  expect(await zoom()).toBe(factor)
+  await settle(page)
+}
+
+test('확대하면 글만 커진다', async () => {
+  const s = await start({ 'a.md': '# 제목\n\n한 줄 문단\n' })
+  const { page, toggle, close } = s
+  await toggle('edit')
+  await page.keyboard.press('Control+h')
+  const measure = () => page.evaluate(() => {
+    const size = (el) => { const { width, height } = el.getBoundingClientRect(); return [width, height] }
+    const font = (selector) => { const { fontSize, lineHeight } = getComputedStyle(document.querySelector(selector)); return [fontSize, lineHeight] }
+    return {
+      text: document.querySelector('#preview p').getBoundingClientRect().height,
+      source: font('.cm-content'),
+      numbers: font('.cm-gutters')[0],
+      others: ['#topbar button', '.tab', '#toc a', '.cm-search input'].map((selector) => [...document.querySelectorAll(selector)].map(size)),
+    }
+  })
+  await settle(page)
+  const before = await measure()
+  for (const sizes of before.others) expect(sizes.length).toBeGreaterThan(0)
+  await zoomTo(s, 'Control+=', 1.5)
+  const after = await measure()
+  near(after.text / before.text, 1.5, 0.03)
+  expect(after.source).toEqual(['20.25px', '36px'])
+  expect(after.numbers).toBe('18px')
+  expect(after.others).toEqual(before.others)
+  await close()
+})
+
+test('어떤 비율에서도 문서 둘레의 여백은 같다', async () => {
+  const s = await start({ 'a.md': '# 제목\n\n문단\n' })
+  const { page, close } = s
+  const margins = () => page.evaluate(() => {
+    const rect = (el) => el.getBoundingClientRect()
+    const preview = document.getElementById('preview')
+    const first = rect(preview.firstElementChild)
+    return { top: first.top - rect(document.getElementById('preview-pane')).top, left: first.left - rect(preview).left }
+  })
+  for (const [key, factor] of [['Control+=', 3], ['Control+-', 0.5]]) {
+    await zoomTo(s, key, factor)
+    const { top, left } = await margins()
+    near(top, 56, 1)
+    near(left, 48, 1)
+  }
+  await page.keyboard.press('Control+f')
+  expect(await page.evaluate(() => document.getElementById('preview').firstElementChild.getBoundingClientRect().top
+    - document.getElementById('findbar').getBoundingClientRect().bottom)).toBeGreaterThan(0)
+  await close()
+})
+
+test('Ctrl을 누른 채 휠을 굴리면 한 칸에 한 단계씩 바뀐다', async () => {
+  const s = await start({ ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`${i}.md`, '가\n'])), 'a.md': long })
+  const { page, zoom, tab, toggle, close } = s
+  const scrolled = (selector, side = 'scrollTop') => page.locator(selector).evaluate((el, side) => el[side], side)
+  const wheel = async (by, factor) => {
+    await page.mouse.wheel(0, by)
+    await expect.poll(zoom, `${by}`).toBe(factor)
+    await settle(page)
+    expect(await zoom(), `${by}`).toBe(factor)
+  }
+  const oneByOne = async (selector) => {
+    await page.locator(selector).hover()
+    await page.keyboard.down('Control')
+    await wheel(-100, 1.1)
+    await wheel(-100, 1.25)
+    await wheel(100, 1.1)
+    await wheel(100, 1)
+    await page.keyboard.up('Control')
+    expect(await scrolled(selector)).toBe(0)
+  }
+  await oneByOne('#preview-pane')
+
+  await page.keyboard.down('Control')
+  // in pieces, as from a touchpad
+  await wheel(-10, 1)
+  await wheel(-10, 1)
+  await wheel(-10, 1.1)
+  await wheel(-10, 1.1)
+  await wheel(10, 1.1)
+  await wheel(-1000, 1.25)
+  await wheel(100, 1.1)
+  await wheel(100, 1)
+
+  // the last tab is the active one, so the strip is scrolled to its end
+  const left = await scrolled('#tabstrip', 'scrollLeft')
+  expect(left).toBeGreaterThan(200)
+  await tab('a.md').hover()
+  await wheel(-100, 1.1)
+  expect(await scrolled('#tabstrip', 'scrollLeft')).toBe(left)
+  await wheel(100, 1)
+
+  await page.evaluate(() => document.getElementById('help-dialog').showModal())
+  await page.locator('#help-dialog').hover()
+  await wheel(-100, 1)
+  await page.keyboard.up('Control')
+  await page.keyboard.press('Escape')
+
+  await page.locator('#preview-pane').hover()
+  await wheel(300, 1)
+  await expect.poll(() => scrolled('#preview-pane')).toBeGreaterThan(100)
+
+  await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = 0 })
+  await toggle('edit')
+  await oneByOne('.cm-scroller')
+  await close()
+})
+
+test('확대한 편집기에서 누른 자리에 커서가 선다', async () => {
+  const lines = Array.from({ length: 16 }, (_, i) => `가나다라마 ${i}`)
+  const s = await start({ 'a.md': lines.join('\n') })
+  const { page, source, toggle, close } = s
+  await toggle('edit')
+  await zoomTo(s, 'Control+=', 1.5)
+  const { x, y } = await page.locator('.cm-line').nth(14).evaluate((el) => {
+    const range = document.createRange()
+    range.setStart(el.firstChild, 2)
+    range.setEnd(el.firstChild, 3)
+    const { left, top, height } = range.getBoundingClientRect()
+    return { x: left + 1, y: top + height / 2 }
+  })
+  await page.mouse.click(x, y)
+  await page.keyboard.type('X')
+  await expect.poll(source).toBe(lines.with(14, '가나X다라마 14').join('\n'))
+  await close()
+})
+
+test('확대하거나 축소해도 넓은 코드에서 찾은 곳이 보인다', async () => {
+  const s = await start({ 'a.md': `\`\`\`\n${'x'.repeat(150)}바늘${'x'.repeat(300)}바늘${'x'.repeat(100)}\n\`\`\`\n` })
+  const { page, count, close } = s
+  await page.keyboard.press('Control+f')
+  await page.keyboard.type('바늘')
+  for (const [key, factor] of [['Control+=', 3], ['Control+-', 0.5]]) {
+    await zoomTo(s, key, factor)
+    for (const at of ['2/2', '1/2']) {
+      await page.keyboard.press('Enter')
+      expect(await count()).toBe(at)
+      expect(await page.evaluate(() => {
+        const [range] = CSS.highlights.get('find-current')
+        const { left, right } = range.getBoundingClientRect()
+        const box = document.querySelector('#preview pre').getBoundingClientRect()
+        return left >= box.left && right <= box.right
+      }), `${factor} ${at}`).toBe(true)
+    }
+  }
   await close()
 })
 
@@ -572,9 +723,9 @@ for (const editing of [false, true]) {
       ['Control+Shift+O', shown(false)],
       ['Control+Shift+O', shown(true)],
       ['Control+=', zoomed(1.1)],
-      ['Control+=', zoomed(1.21)],
+      ['Control+=', zoomed(1.25)],
       ['Control+0', zoomed(1)],
-      ['Control+-', zoomed(1 / 1.1)],
+      ['Control+-', zoomed(0.9)],
       ['Control+0', zoomed(1)],
     ])
     await s.close()
@@ -750,25 +901,6 @@ test('탭을 바꾸면 찾기의 현재 번호는 이어받지 않는다', async
   expect(await count()).toBe('3/4')
   await tab('b.md').click()
   expect(await count()).toBe('1/4')
-  await close()
-})
-
-test('확대가 한 번 실패해도 다음 확대는 된다', async () => {
-  const { app, page, zoom, close } = await start({ 'a.md': '가\n' })
-  await app.evaluate(({ ipcMain }) => {
-    const real = ipcMain._invokeHandlers.get('get-settings')
-    ipcMain.removeHandler('get-settings')
-    ipcMain.handle('get-settings', () => {
-      ipcMain.removeHandler('get-settings')
-      ipcMain.handle('get-settings', real)
-      globalThis.__failed = true
-      throw new Error('once')
-    })
-  })
-  await page.keyboard.press('Control+=')
-  await expect.poll(() => app.evaluate(() => globalThis.__failed)).toBe(true)
-  await page.keyboard.press('Control+=')
-  await expect.poll(zoom).toBeCloseTo(1.1, 2)
   await close()
 })
 

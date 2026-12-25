@@ -157,7 +157,7 @@ test('잘못된 인자는 main을 멈추지 않는다', async () => {
   const results = await page.evaluate(async (p) => {
     const { api } = window
     for (const bad of [undefined, null, true, {}, [], '\0', NaN, 'x']) {
-      for (const f of ['closeDoc', 'patchSettings', 'openExternal', 'setZoom', 'edit']) api[f](bad)
+      for (const f of ['closeDoc', 'patchSettings', 'openExternal', 'edit']) api[f](bad)
     }
     api.patchSettings({ tocVisible: 'yes', zoom: 'big', recent: ['C:\\Windows\\win.ini'], window: null })
     const tries = [
@@ -273,14 +273,14 @@ test('설정과 창 크기, 위치를 기억한다', async () => {
 })
 
 test('확대 비율은 0.5~3으로 자르고 다시 켜도 유지된다', async () => {
-  const zoom = (a) => a.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())
-  await page.evaluate(() => window.api.setZoom(99))
-  await expect.poll(() => zoom(app)).toBeCloseTo(3)
-  await page.evaluate(() => window.api.setZoom(0.1))
-  await expect.poll(() => zoom(app)).toBeCloseTo(0.5)
+  const zoom = (p) => p.evaluate(async () => (await window.api.getSettings()).zoom)
+  await page.evaluate(() => window.api.patchSettings({ zoom: 99 }))
+  await expect.poll(() => zoom(page)).toBe(3)
+  await page.evaluate(() => window.api.patchSettings({ zoom: 0.1 }))
+  await expect.poll(() => zoom(page)).toBe(0.5)
   await s.close()
   const s2 = await launch({ userData: s.userData })
-  await expect.poll(() => zoom(s2.app)).toBeCloseTo(0.5)
+  expect(await zoom(s2.page)).toBe(0.5)
   await s2.close()
 })
 

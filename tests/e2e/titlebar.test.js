@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { expect, test } from 'vitest'
 import { launch } from './helpers.js'
 
@@ -31,8 +33,10 @@ test('맨 윗줄에서 탭만 끌리지 않는다', async () => {
   await close()
 })
 
+const windowZoom = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())
+
 test('확대해도 Windows 버튼과 맨 윗줄의 높이가 같다', async () => {
-  const zoom = (app) => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getZoomFactor())
+  const zoom = (page) => page.evaluate(() => Number(getComputedStyle(document.documentElement).getPropertyValue('--zoom')))
   const sameHeight = async (page) => {
     await page.evaluate(() => {
       const el = document.createElement('div')
@@ -49,13 +53,34 @@ test('확대해도 Windows 버튼과 맨 윗줄의 높이가 같다', async () =
   const first = await start()
   await sameHeight(first.page)
   for (let i = 0; i < 4; i++) await first.page.keyboard.press('Control+=')
-  await expect.poll(() => zoom(first.app)).toBeCloseTo(1.1 ** 4, 2)
+  await expect.poll(() => zoom(first.page)).toBe(1.75)
+  expect(await windowZoom(first.app)).toBe(1)
   await sameHeight(first.page)
   await first.close()
 
   const again = await launch({ userData: first.userData })
-  expect(await zoom(again.app)).toBeCloseTo(1.1 ** 4, 2)
+  await expect.poll(() => zoom(again.page)).toBe(1.75)
+  expect(await windowZoom(again.app)).toBe(1)
   await sameHeight(again.page)
+  await again.close()
+})
+
+test('예전 버전이 남긴 창 확대는 지워진다', async () => {
+  const { app, page, userData } = await start()
+  const width = await page.evaluate(() => innerWidth)
+  const closed = app.waitForEvent('close')
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    win.webContents.setZoomFactor(1.4641)
+    win.close()
+  })
+  await closed
+  const { partition } = JSON.parse(fs.readFileSync(path.join(userData, 'Preferences'), 'utf8'))
+  expect(Object.values(partition.per_host_zoom_levels).flatMap(Object.keys)).not.toEqual([])
+
+  const again = await launch({ userData })
+  await expect.poll(() => windowZoom(again.app)).toBe(1)
+  await expect.poll(() => again.page.evaluate(() => innerWidth)).toBe(width)
   await again.close()
 })
 
@@ -83,7 +108,7 @@ test('창이 닫힌 뒤에 온 신호는 오류를 내지 않는다', async () =
     app.on('window-all-closed', () => {})
     BrowserWindow.getAllWindows()[0].destroy()
     nativeTheme.emit('updated')
-    ipcMain.emit('set-zoom', {}, 1.5)
+    ipcMain.emit('patch-settings', {}, { zoom: 1.5 })
     ipcMain.emit('edit', {}, 'copy')
   })
   await close()

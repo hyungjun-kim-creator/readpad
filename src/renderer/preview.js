@@ -153,7 +153,7 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
         if (el.scrollWidth <= el.clientWidth) continue
         const box = el.getBoundingClientRect()
         const { left, right } = range.getBoundingClientRect()
-        if (left < box.left || right > box.right) el.scrollLeft += left - box.left - el.clientWidth / 2
+        if (left < box.left || right > box.right) el.scrollLeft += (left - box.left) / el.currentCSSZoom - el.clientWidth / 2
       }
       const pane = paneEl.getBoundingClientRect()
       const { top, bottom, left, right } = range.getBoundingClientRect()

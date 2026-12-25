@@ -21,13 +21,15 @@ test('단축키 해석', () => {
   expect(m('e')).toBe(null); expect(m('e', { ctrlKey: true, altKey: true })).toBe(null)
 })
 test('사용 가능 여부', () => {
-  const none = { hasTab: false, mode: null, dirty: false, untitled: false, canUndo: false, canRedo: false, tocVisible: true }
+  const none = { hasTab: false, mode: null, dirty: false, untitled: false, canUndo: false, canRedo: false, tocVisible: true, zoom: 1 }
   const view = { ...none, hasTab: true, mode: 'view' }; const edit = { ...view, mode: 'edit', dirty: true, canUndo: true }
-  for (const id of ['file.new', 'file.open', 'file.quit', 'view.zoomIn', 'help.about']) expect(isEnabled(id, none)).toBe(true)
-  for (const id of ['file.save', 'file.saveAs', 'file.closeTab', 'edit.copy', 'edit.find', 'view.modeEdit', 'view.toggleToc', 'view.nextTab']) expect(isEnabled(id, none)).toBe(false)
+  for (const id of ['file.new', 'file.open', 'file.quit', 'help.about']) expect(isEnabled(id, none)).toBe(true)
+  for (const id of ['file.save', 'file.saveAs', 'file.closeTab', 'edit.copy', 'edit.find', 'view.modeEdit', 'view.toggleToc', 'view.nextTab', 'view.zoomIn', 'view.zoomOut', 'view.zoomReset']) expect(isEnabled(id, none)).toBe(false)
   expect(isEnabled('file.save', view)).toBe(false); expect(isEnabled('file.save', edit)).toBe(true); expect(isEnabled('file.save', { ...view, untitled: true })).toBe(true)
   for (const id of ['edit.replace', 'edit.cut', 'edit.paste', 'edit.undo']) { expect(isEnabled(id, view)).toBe(false); expect(isEnabled(id, edit)).toBe(true) }
   expect(isEnabled('edit.redo', edit)).toBe(false); expect(isEnabled('edit.copy', view)).toBe(true)
+  const zooms = (zoom) => ['view.zoomIn', 'view.zoomOut', 'view.zoomReset'].map((id) => isEnabled(id, { ...view, zoom }))
+  expect(zooms(1)).toEqual([true, true, true]); expect(zooms(3)).toEqual([false, true, true]); expect(zooms(0.5)).toEqual([true, false, true])
 })
 test('선택 표시', () => {
   const ctx = { hasTab: true, mode: 'edit', dirty: false, untitled: false, canUndo: false, canRedo: false, tocVisible: true }

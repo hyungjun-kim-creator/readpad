@@ -9,9 +9,12 @@ import { createRecentList } from './recent.js'
 import { createTabStrip } from './tabstrip.js'
 import { createTabStore, isDirty, tabTitles } from './tabs.js'
 import { activeHeading, createToc } from './toc.js'
+import { stepZoom } from './zoom.js'
 
 const { api } = window
 const SLACK = 2   // pixels: a heading at the very top counts, though positions are rounded
+// shortcut: one notch of a wheel is 33 to 100 and a move on a touchpad 1 to 20, until a wheel turns in smaller notches
+const WHEEL_STEP = 30
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
 const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, emptyNewEl, emptyRecentEl, findbarEl, statusbarEl] =
@@ -74,7 +77,8 @@ let redrawTimer = null
 let statusTimer
 let headings = []      // of the document in the preview
 let tocVisible = true
-let zooming = Promise.resolve()
+let zoom = 1
+let wheeled = 0        // with Ctrl, since the last step
 
 const commands = {
   'file.new': files.newFile,
@@ -96,9 +100,9 @@ const commands = {
   'edit.find': () => (store.active.mode === 'edit' ? editor.openSearch() : findbar.open()),
   'edit.replace': () => editor.openReplace(),
   'view.toggleToc': toggleToc,
-  'view.zoomIn': () => zoom((factor) => factor * 1.1),
-  'view.zoomOut': () => zoom((factor) => factor / 1.1),
-  'view.zoomReset': () => zoom(() => 1),
+  'view.zoomIn': () => setZoom(stepZoom(zoom, 1)),
+  'view.zoomOut': () => setZoom(stepZoom(zoom, -1)),
+  'view.zoomReset': () => setZoom(1),
   'help.shortcuts': () => helpEl.showModal(),
   'help.about': async () => files.tell(`Readpad ${(await api.appInfo()).version}`),
 }
@@ -114,6 +118,7 @@ function getContext() {
     canUndo: editing && editor.canUndo(),
     canRedo: editing && editor.canRedo(),
     tocVisible,
+    zoom,
   }
 }
 
@@ -141,19 +146,18 @@ function toggleToc() {
   api.patchSettings({ tocVisible })
 }
 
-// One step at a time: main holds the real factor, and the next step starts from what it has made of the last.
-function zoom(next) {
-  zooming = zooming.then(async () => {
-    const { zoom: from } = await api.getSettings()
-    const tab = shownTab
-    const at = position()
-    const resized = new Promise((resolve) => window.addEventListener('resize', resolve, { once: true }))
-    api.setZoom(next(from))
-    // at a limit nothing is laid out anew
-    if (Math.abs((await api.getSettings()).zoom - from) < 0.001) return
-    await resized
-    if (tab && tab === shownTab) restore(at)
-  }).catch((error) => console.error('zoom failed:', error))   // or no later step would run
+function showZoom(factor) {
+  zoom = factor
+  document.documentElement.style.setProperty('--zoom', zoom)
+}
+
+function setZoom(next) {
+  if (next === zoom) return
+  const at = position()
+  showZoom(next)
+  editor.textResized()
+  restore(at)
+  api.patchSettings({ zoom })
 }
 
 async function followLink(link, href) {
@@ -389,6 +393,17 @@ window.addEventListener('keydown', (event) => {
   if (!helpEl.open) runCommand(id)
 }, true)
 
+// first of all, or the tab strip would scroll as well
+window.addEventListener('wheel', (event) => {
+  if (!event.ctrlKey) return
+  event.preventDefault()
+  event.stopPropagation()
+  wheeled += event.deltaY
+  if (Math.abs(wheeled) < WHEEL_STEP) return
+  if (!helpEl.open) runCommand(wheeled < 0 ? 'view.zoomIn' : 'view.zoomOut')
+  wheeled = 0
+}, { capture: true, passive: false })
+
 // Dropped files are not opened. Without this the editor would insert their text.
 for (const type of ['dragover', 'drop']) {
   window.addEventListener(type, (event) => {
@@ -409,8 +424,11 @@ api.onFileEvent(files.handleFileEvent)
 api.onWindowRestored(() => files.checkConflict(store.active))
 api.onTitleMouseDown(menubar.close)
 api.onCloseRequested(files.requestWindowClose)
-// Asked before ready(), so the answer is here before the first document and the panel does not vanish under the reader.
-api.getSettings().then((settings) => showToc(settings.tocVisible))
+// Asked before ready(), so the answer is here before the first document: the panel does not vanish, nor the text change its size, under the reader.
+api.getSettings().then((settings) => {
+  showToc(settings.tocVisible)
+  showZoom(settings.zoom)
+})
 api.ready()
 // Documents given on the command line arrive before this answer, so the empty screen does not flash first.
 api.getSettings().then(() => { if (!store.active) showTab(null) })
