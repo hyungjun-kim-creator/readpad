@@ -132,6 +132,15 @@ test('끝에 닿은 버튼은 흐려지고 초점은 남는다', async () => {
   await close()
 })
 
+test('찾기 창이 열려 있으면 문서에서 Tab은 찾기 창이 먼저다', async () => {
+  const { page, focused, close } = await start({ 'a.md': '가\n' })
+  await page.keyboard.press('Control+f')
+  await page.locator('#preview-pane').focus()
+  await page.keyboard.press('Tab')
+  expect(await focused()).toBe('찾기')
+  await close()
+})
+
 test('키보드로 가면 테두리가 보인다', async () => {
   const { page, focused, close } = await start({ 'a.md': '가\n' })
   await page.locator('#preview-pane').focus()

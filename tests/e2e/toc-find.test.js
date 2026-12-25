@@ -573,6 +573,50 @@ test('어떤 비율에서도 문서 둘레의 여백은 같다', async () => {
   await close()
 })
 
+test('목차로 간 제목은 확대하고 축소해도 찾기 창 아래에 있다', async () => {
+  const s = await start({ 'short.md': '# 가\n\n## 나\n\n끝\n', 'a.md': long })
+  const { page, zoom, link, current, tab, close } = s
+  const gap = (title) => page.getByRole('heading', { name: title, exact: true }).evaluate((el) =>
+    el.getBoundingClientRect().top - document.querySelector('body > #findbar').getBoundingClientRect().bottom)
+  // every step down to 50%, then up to 300%
+  const everyStep = async (title, check) => {
+    for (const [key, end] of [['Control+-', 0.5], ['Control+=', 3]]) {
+      for (let i = 0; i < 12 && await zoom() !== end; i++) {
+        await page.keyboard.press(key)
+        await settle(page)
+        check(await gap(title), `${title} ${await zoom()}`)
+        expect(await current(), `${title} ${await zoom()}`).toEqual([title])
+      }
+      expect(await zoom()).toBe(end)
+    }
+    await page.keyboard.press('Control+0')
+    await settle(page)
+  }
+  const jump = async (title) => {
+    await link(title).click()
+    await settle(page)
+    near(await gap(title), 8, 2)
+  }
+  const below = (by, where) => expect(by, where).toBeGreaterThanOrEqual(0)
+  const rightBelow = (by, where) => expect(Math.abs(by - 8), `${where}: ${by}`).toBeLessThanOrEqual(2)
+  await page.keyboard.press('Control+f')
+  await jump('제목 50')
+  await everyStep('제목 50', rightBelow)
+  // the last one cannot reach the top
+  await link('제목 119').click()
+  await settle(page)
+  await everyStep('제목 119', below)
+  await resize(s, 400, 300)
+  await jump('제목 50')
+  await everyStep('제목 50', rightBelow)
+  // nothing to scroll at the smaller sizes
+  await tab('short.md').click()
+  await link('나').click()
+  await settle(page)
+  await everyStep('나', below)
+  await close()
+})
+
 test('Ctrl을 누른 채 휠을 굴리면 한 칸에 한 단계씩 바뀐다', async () => {
   const s = await start({ ...Object.fromEntries(Array.from({ length: 15 }, (_, i) => [`${i}.md`, '가\n'])), 'a.md': long })
   const { page, zoom, tab, toggle, close } = s
@@ -605,6 +649,10 @@ test('Ctrl을 누른 채 휠을 굴리면 한 칸에 한 단계씩 바뀐다', a
   await wheel(-1000, 1.25)
   await wheel(100, 1.1)
   await wheel(100, 1)
+  // what is left of a turn the other way does not count against the next notch
+  await wheel(-29, 1)
+  await wheel(33, 0.9)
+  await wheel(-33, 1)
 
   // the last tab is the active one, so the strip is scrolled to its end
   const left = await scrolled('#tabstrip', 'scrollLeft')

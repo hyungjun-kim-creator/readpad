@@ -158,9 +158,15 @@ function showZoom(factor) {
 function setZoom(next) {
   if (next === zoom) return
   const at = position()
+  // A heading that was jumped to is sent below the find bar again: zooming out would slide it underneath.
+  const held = at && at.preview !== Infinity && preview.shows(shownTab.chosen) ? shownTab.chosen : null
   showZoom(next)
   editor.textResized()
   restore(at)
+  if (held) {
+    preview.scrollToHeading(held, coveredRoom())
+    markHeading()
+  }
   api.patchSettings({ zoom })
 }
 
@@ -214,11 +220,11 @@ function refresh() {
   if (tab !== shownTab) menubar.close()   // it was opened for another document; first, so a tab gets the focus back before it is redrawn
   tabstrip.render()
   document.title = tab ? `${tabTitles(store.tabs)[store.tabs.indexOf(tab)]}${isDirty(tab) ? ' ●' : ''} - Readpad` : 'Readpad'
+  bottombar.render(tab?.path ?? null)   // with the title, so that both name the same document
   if (tab !== shownTab) showTab(tab)
   else if (tab && tab.text !== shownText) showReloaded()
   else if (tab && tab.path !== drawnPath) redraw()
   menubar.refresh()
-  bottombar.render(tab?.path ?? null)
   files.checkConflict(tab)
 }
 
@@ -403,6 +409,7 @@ window.addEventListener('wheel', (event) => {
   if (!event.ctrlKey) return
   event.preventDefault()
   event.stopPropagation()
+  if (wheeled * event.deltaY < 0) wheeled = 0   // turned back: what is left must not swallow the next notch
   wheeled += event.deltaY
   if (Math.abs(wheeled) < WHEEL_STEP) return
   if (!helpEl.open) runCommand(wheeled < 0 ? 'view.zoomIn' : 'view.zoomOut')

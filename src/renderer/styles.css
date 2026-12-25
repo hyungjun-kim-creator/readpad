@@ -517,7 +517,7 @@ body > #bottombar {
   }
 }
 
-body > #workspace[data-mode='empty'] + #bottombar { display: none; }
+body > #workspace[data-mode='empty'] ~ #bottombar { display: none; }
 
 /* CodeMirror's own colors follow a theme object, not color-scheme, so all visible ones are set here. */
 body > #workspace > #editor-pane > .cm-editor {
