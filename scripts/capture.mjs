@@ -18,7 +18,6 @@ const DOCS = [
 ]
 const SETTINGS = {
   tocVisible: true,
-  zoom: 1,
   recent: ['주간 보고\\정리 규칙.md', '주간 보고\\README.md', '회의록\\2026-12-21.md', '메모\\할 일.md',
     '지난 보고서\\2026-12-18 아주 긴 이름의 보고서 파일.md'].map((p) => `C:\\업무\\${p}`),
 }
@@ -55,8 +54,11 @@ const SHOTS = [
   ...['empty', 'view', 'find', 'edit'].map((screen) => ({ name: `narrow-${screen}`, screen, width: 400, height: 600 })),
   // the high contrast mode of Windows
   ...['empty', 'view', 'find', 'edit', 'menu'].map((screen) => ({ name: `contrast-${screen}`, screen, theme: 'dark', forcedColors: 'active', width: 1100, height: 800 })),
-  // zoomed to 150%: 1100x800 on the screen
-  { name: 'large-view', screen: 'view', width: 733, height: 533, scale: 1.5 },
+  // the text larger and smaller
+  { name: 'large-view', screen: 'view', width: 1100, height: 800, zoom: 1.5 },
+  { name: 'large-edit', screen: 'edit', width: 1100, height: 800, zoom: 1.5 },
+  { name: 'small-find', screen: 'find', width: 1100, height: 800, zoom: 0.5 },
+  { name: 'narrow-large', screen: 'view', width: 400, height: 600, zoom: 1.5 },
 ]
 
 // fonts and pictures are in, and the page is drawn
@@ -68,8 +70,8 @@ const settle = (page) => page.evaluate(async () => {
 })
 
 async function take(browser, shot, out, errors) {
-  const { name, screen, theme = 'light', forcedColors = 'none', width, height, scale = 1 } = shot
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, colorScheme: theme, forcedColors })
+  const { name, screen, theme = 'light', forcedColors = 'none', width, height, zoom = 1 } = shot
+  const page = await browser.newPage({ viewport: { width, height }, colorScheme: theme, forcedColors })
   page.on('pageerror', (error) => errors.push(`${name}: ${error.message}`))
   page.on('console', (message) => { if (message.type() === 'error') errors.push(`${name}: ${message.text()}`) })
   await page.addInitScript((settings) => {
@@ -81,7 +83,7 @@ async function take(browser, shot, out, errors) {
     }
     // whatever else the page calls does nothing
     window.api = new Proxy(fake, { get: (target, key) => target[key] ?? (async () => {}) })
-  }, SETTINGS)
+  }, { ...SETTINGS, zoom })
   await page.goto(pathToFileURL(path.join(root, 'dist/index.html')).href)
   await page.locator('#workspace[data-mode=empty]').waitFor()
   if (SCREENS[screen]) {

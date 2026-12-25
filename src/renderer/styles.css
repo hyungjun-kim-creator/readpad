@@ -465,6 +465,60 @@ body > #workspace {
   }
 }
 
+body > #bottombar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 12px 0 17px;   /* the text begins in line with the menus */
+  background: var(--bar);
+  border-top: 1px solid var(--line);
+  color: var(--soft);
+  white-space: pre;
+  user-select: none;
+
+  > .path {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+
+    > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    > span:first-child { min-width: 0; }   /* the folder gives way */
+    > span:last-child { flex: none; max-width: 100%; }   /* the name only when it alone is too long */
+  }
+
+  > .zoom {
+    display: flex;
+    flex: none;
+
+    > button {
+      min-width: 28px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid transparent;   /* forced colors draw it */
+      border-radius: 4px;
+      background: none;
+      font-size: 16px;
+
+      &:nth-child(2) {
+        min-width: 52px;   /* or the buttons would move as the number changes */
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
+      }
+      &:hover:not([aria-disabled='true']) { background: var(--hover); }
+      &[aria-disabled='true'] { color: color-mix(in srgb, var(--soft) 40%, transparent); }   /* not opacity, or the focus outline would fade too */
+    }
+  }
+}
+
+body > #workspace[data-mode='empty'] + #bottombar { display: none; }
+
 /* CodeMirror's own colors follow a theme object, not color-scheme, so all visible ones are set here. */
 body > #workspace > #editor-pane > .cm-editor {
   height: 100%;
@@ -698,7 +752,7 @@ body > #workspace ::highlight(find-current) { background-color: var(--found-now)
 body > #statusbar {
   position: fixed;
   left: 50%;
-  bottom: 24px;
+  bottom: 54px;   /* above the bottom row */
   translate: -50%;
   box-sizing: border-box;
   width: max-content;   /* or it would be squeezed into the half right of its left edge */
@@ -737,4 +791,5 @@ body > #statusbar {
   body > #workspace ::highlight(find-current) { text-decoration: underline 0.12em; text-underline-offset: -0.04em; }
   body > #workspace > #editor-pane > .cm-editor .cm-searchMatch:not(.cm-searchMatch-selected) { outline: 1px solid; }
   body > #statusbar:not(:empty) { border: 1px solid; }
+  body > #bottombar > .zoom > button[aria-disabled='true'] { color: GrayText; }
 }

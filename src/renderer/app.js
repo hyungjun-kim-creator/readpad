@@ -1,4 +1,5 @@
 import './styles.css'
+import { createBottombar } from './bottombar.js'
 import { isEnabled, matchAccelerator, MENUS } from './commands.js'
 import { createEditor } from './editor.js'
 import { createFiles } from './files.js'
@@ -17,8 +18,8 @@ const SLACK = 2   // pixels: a heading at the very top counts, though positions 
 const WHEEL_STEP = 30
 
 // Documents may contain any id, so the program's own elements are looked up once, before anything is drawn.
-const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, emptyNewEl, emptyRecentEl, findbarEl, statusbarEl] =
-  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'toc', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'empty-new', 'empty-recent', 'findbar', 'statusbar']
+const [menubarEl, switchEl, helpEl, workspaceEl, tabstripEl, tocEl, editorPaneEl, previewPaneEl, previewEl, emptyOpenEl, emptyNewEl, emptyRecentEl, findbarEl, statusbarEl, bottombarEl] =
+  ['menubar', 'mode-switch', 'help-dialog', 'workspace', 'tabstrip', 'toc', 'editor-pane', 'preview-pane', 'preview', 'empty-open', 'empty-new', 'empty-recent', 'findbar', 'statusbar', 'bottombar']
     .map((id) => document.getElementById(id))
 
 const store = createTabStore(refresh)
@@ -45,6 +46,8 @@ const menubar = createMenubar(menubarEl, switchEl, {
   openRecent,
   keepFocus,
 })
+
+const bottombar = createBottombar(bottombarEl, { getContext, run: runCommand })
 
 const shortcuts = helpEl.querySelector('.groups')
 for (const menu of MENUS) {
@@ -149,6 +152,7 @@ function toggleToc() {
 function showZoom(factor) {
   zoom = factor
   document.documentElement.style.setProperty('--zoom', zoom)
+  bottombar.render(store.active?.path ?? null)
 }
 
 function setZoom(next) {
@@ -214,6 +218,7 @@ function refresh() {
   else if (tab && tab.text !== shownText) showReloaded()
   else if (tab && tab.path !== drawnPath) redraw()
   menubar.refresh()
+  bottombar.render(tab?.path ?? null)
   files.checkConflict(tab)
 }
 

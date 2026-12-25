@@ -1375,24 +1375,24 @@ test('미리보기를 스크롤하면 편집기가 먼저 끝에 닿아도 미�
   const s = await start({ 'a.md': doc })
   const { page, current, toc, zoom, toggle, scrollPreviewTo, close } = s
   await toggle('edit')
-  await scrollPreviewTo('큰 제목 30')
+  await scrollPreviewTo('큰 제목 36')
   await settle(page)
   await untouched(s)
   expect(await editorAtEnd(page)).toBe(true)
   expect(await previewLeft(page)).toBeGreaterThan(1000)
-  expect(await current()).toEqual(['큰 제목 30'])
+  expect(await current()).toEqual(['큰 제목 36'])
   for (const visible of [false, true]) {
     await page.keyboard.press('Control+Shift+O')
     await expect.poll(() => toc.isVisible()).toBe(visible)
     await settle(page)
     await untouched(s)
-    expect(await current()).toEqual(['큰 제목 30'])
+    expect(await current()).toEqual(['큰 제목 36'])
   }
   await page.keyboard.press('Control+=')
   await expect.poll(zoom).toBeCloseTo(1.1, 2)
   await settle(page)
   await untouched(s)
-  expect(await current()).toEqual(['큰 제목 30'])
+  expect(await current()).toEqual(['큰 제목 36'])
   await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = el.scrollHeight })
   await expect.poll(current).toEqual(['큰 제목 59'])
   await page.locator('#preview-pane').evaluate((el) => { el.scrollTop = 0 })
@@ -1499,7 +1499,7 @@ test('목차의 폭과 현재 항목의 표시, 상태 안내의 자리', async 
   const box = await status.boundingBox()
   const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }))
   near(box.x + box.width / 2, size.width / 2, 1)
-  near(size.height - box.y - box.height, 24, 1)
+  near(size.height - box.y - box.height, 54, 1)
   // the list of shortcuts lies over it
   await page.evaluate(() => document.querySelector('body > #help-dialog').showModal())
   expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y).closest('#statusbar'),
