@@ -39,11 +39,11 @@ Windows 11용 Markdown(`.md`, `.markdown`) 뷰어·에디터입니다.
 
 ## 제작자
 
-Hyungjun ([@hyungjun-kim-creator](https://github.com/hyungjun-kim-creator))
+Hyungjun Kim (김형준) ([@hyungjun-kim-creator](https://github.com/hyungjun-kim-creator))
 
 ## 라이선스
 
-Copyright © 2026 Hyungjun
+Copyright © 2026 Hyungjun Kim
 
 Readpad는 [MIT 라이선스](LICENSE)로 배포됩니다.
 
