@@ -822,6 +822,116 @@ test('찾기 창이 열려 있어도 메뉴의 Alt, Enter, Esc 는 메뉴가 쓴
 const short = Array.from({ length: 60 }, (_, i) => `## 제목 ${i}\n\n문단 ${i}\n`).join('\n')
 const toEnd = (page) => page.locator('#preview-pane').evaluate((el) => { el.scrollTop = el.scrollHeight })
 
+// how far the bottom of the preview is from the end of the document
+const toGo = (page) => page.locator('#preview-pane').evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)
+const fromTop = (page, selector) => page.locator(selector).evaluate((el) =>
+  el.getBoundingClientRect().top - document.getElementById('preview-pane').getBoundingClientRect().top)
+
+for (const mode of ['view', 'edit']) {
+  test(`미리보기를 손으로 끝까지 내리고 확대해도 끝이 보인다 (${mode})`, async () => {
+    const s = await start({ 'b.md': '나\n', 'a.md': short })
+    const { page, zoom, tab, toggle, close } = s
+    if (mode === 'edit') await toggle('edit')
+    await toEnd(page)
+    await settle(page)
+    const atEnd = async (when) => {
+      await settle(page)
+      expect(await toGo(page), when).toBeLessThanOrEqual(2)
+    }
+    for (const key of ['Control+=', 'Control+=', 'Control+=', 'Control+=', 'Control+-', 'Control+Shift+O']) {
+      await page.keyboard.press(key)
+      await atEnd(`${key} ${await zoom()}`)
+    }
+    await tab('b.md').click()
+    await tab('a.md').click()
+    await atEnd('another tab')
+    // a little up by hand: from then on that place is kept
+    await page.locator('#preview-pane').evaluate((el) => { el.scrollTop -= 200 })
+    await settle(page)
+    await page.keyboard.press('Control+=')
+    await settle(page)
+    expect(await toGo(page)).toBeGreaterThan(200)
+    await close()
+  })
+}
+
+test('끝을 보다가 다 보일 때까지 축소하고 다시 확대하면 끝이 보인다', async () => {
+  const s = await start({ 'b.md': '나\n', 'a.md': Array.from({ length: 8 }, (_, i) => `## 제목 ${i}\n\n문단 ${i}\n`).join('\n') })
+  const { page, tab, close } = s
+  for (const leave of [false, true]) {
+    await toEnd(page)
+    await settle(page)
+    await zoomTo(s, 'Control+-', 0.5)
+    expect(await page.locator('#preview-pane').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+    if (leave) {
+      await tab('b.md').click()
+      await tab('a.md').click()
+    }
+    await zoomTo(s, 'Control+=', 1.25)
+    expect(await toGo(page), `${leave}`).toBeLessThanOrEqual(2)
+    expect(await page.locator('#preview-pane').evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  }
+  await close()
+})
+
+test('끝 가까이에서 축소했다가 되돌리면 보던 제목이 맨 위로 돌아온다', async () => {
+  const s = await start({ 'a.md': short })
+  const { page, scrollPreviewTo, close } = s
+  await scrollPreviewTo('제목 53')
+  await settle(page)
+  await zoomTo(s, 'Control+-', 0.5)
+  expect(await toGo(page)).toBeLessThanOrEqual(2)   // the heading cannot be at the top here
+  expect(await fromTop(page, '#preview h2 >> nth=53')).toBeGreaterThan(50)
+  await zoomTo(s, 'Control+=', 1)
+  near(await fromTop(page, '#preview h2 >> nth=53'), 0, 2)
+  await close()
+})
+
+test('목차나 링크로 간 곳은 문서 끝이 함께 보여도 확대할 때 남는다', async () => {
+  const s = await start({ 'a.md': `[가기](#여기)\n\n${short}\n<a id="여기">닻</a>\n\n${short.slice(0, short.indexOf('## 제목 3')).replaceAll('제목', '끝')}` })
+  const { page, link, close } = s
+  await page.locator('#preview a').first().click()
+  await settle(page)
+  expect(await toGo(page)).toBeLessThanOrEqual(2)
+  await zoomTo(s, 'Control+=', 3)
+  near(await fromTop(page, '#preview [id="여기"]'), 0, 12)
+  await zoomTo(s, 'Control+-', 1)
+  // a window in which the heading is at the top and the end at the bottom
+  await link('끝 0').click()
+  await settle(page)
+  const [width, height] = await page.evaluate(() => [innerWidth, innerHeight])
+  await resize(s, width, height - Math.round(await fromTop(page, '#preview h2 >> nth=60')))
+  await link('끝 0').click()
+  await settle(page)
+  near(await fromTop(page, '#preview h2 >> nth=60'), 0, 1)
+  expect(await toGo(page)).toBeLessThanOrEqual(1)
+  await zoomTo(s, 'Control+=', 1.5)
+  near(await fromTop(page, '#preview h2 >> nth=60'), 0, 2)
+  await close()
+})
+
+test('목차로 간 제목 위에 글을 치고 확대해도 친 글이 미리보기에 남는다', async () => {
+  const s = await start({ 'a.md': long })
+  const { page, link, scrollPreviewTo, toggle, close } = s
+  await toggle('edit')
+  await scrollPreviewTo('제목 48')
+  await settle(page)
+  await page.locator('.cm-line').filter({ hasText: /^## 제목 50$/ }).click()
+  await page.keyboard.press('Home')
+  await link('제목 50').click()
+  await settle(page)
+  await page.keyboard.type('새 글\n\n'.repeat(8))
+  const typed = page.locator('#preview p', { hasText: '새 글' })
+  await expect.poll(() => typed.count()).toBe(8)
+  await settle(page)
+  const before = await fromTop(page, '#preview p:text-is("새 글") >> nth=0')
+  expect(before).toBeGreaterThanOrEqual(0)
+  await page.keyboard.press('Control+=')
+  await settle(page)
+  near(await fromTop(page, '#preview p:text-is("새 글") >> nth=0'), before, 6)
+  await close()
+})
+
 test('문서 끝에서는 마지막 제목이 현재 항목이다', async () => {
   const s = await start({ 'b.md': '나\n', 'a.md': short })
   const { page, tab, current, toggle, close } = s

@@ -4,7 +4,7 @@ import { lineToOffset, offsetToLine } from './sync.js'
 
 export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
   let lineCount = 0
-  // Where the view was last sent: {line}, or {el} with room above it. Images that load later change the layout,
+  // Where the view was last sent: {line}, {el} with room above it, or the {end}. Images that load later change the layout,
   // so the view is sent there again until the user scrolls.
   let target = null
   let sentTo = 0
@@ -42,9 +42,17 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     applyTarget()
   }
 
+  // the last of the document is in view, and not only because all of it is
+  const isAtEnd = () => paneEl.scrollTop > 0 && paneEl.scrollTop + paneEl.clientHeight >= paneEl.scrollHeight - 2
+
+  function targetTop() {
+    if (target.end) return paneEl.scrollHeight
+    return target.el ? offsetOf(target.el) - target.room : lineToOffset(anchors(), target.line)
+  }
+
   function applyTarget() {
     if (!target) return
-    paneEl.scrollTop = target.el ? offsetOf(target.el) - target.room : lineToOffset(anchors(), target.line)
+    paneEl.scrollTop = targetTop()
     sentTo = paneEl.scrollTop
   }
 
@@ -93,7 +101,9 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     getTopLine() {
       dropTargetIfScrolled()   // the scroll event may still be on its way
       if (Number.isFinite(target?.line)) return target.line
-      return offsetToLine(anchors(), target?.el ? offsetOf(target.el) - target.room : paneEl.scrollTop)
+      // zoomed out until all is in view: the end is to be there again when that is undone
+      if (target?.end && paneEl.scrollHeight <= paneEl.clientHeight) return lineCount
+      return offsetToLine(anchors(), target?.el ? targetTop() : paneEl.scrollTop)
     },
 
     // scrollToLine(Infinity) still holds
@@ -102,8 +112,13 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
       return target?.line === Infinity
     },
 
-    // the last of the document is in view, and not only because all of it is
-    isAtEnd: () => paneEl.scrollTop > 0 && paneEl.scrollTop + paneEl.clientHeight >= paneEl.scrollHeight - 2,
+    isAtEnd,
+
+    // Scrolled there by hand, or held there. A line sent to the top that is only too near to the end to get there is not.
+    isReaderAtEnd() {
+      dropTargetIfScrolled()
+      return isAtEnd() && (!target || target.end || targetTop() <= paneEl.scrollTop + 2)
+    },
 
     // The last heading at or above the top of the view, slack in pixels. This runs on every scroll,
     // so only the few headings of a binary search are measured.
@@ -133,6 +148,9 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     },
 
     scrollToLine(line) { setTarget({ line }) },
+
+    // Only for a new size of the text: isSentToEnd() stays false, so another text or mode goes on from the line in view.
+    holdEnd() { setTarget({ end: true }) },
 
     // Both jumps leave room pixels free above, and return the id of the heading they went to, if it is one of the list.
     scrollToHeading(id, room) {

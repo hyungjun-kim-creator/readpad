@@ -158,8 +158,8 @@ function showZoom(factor) {
 function setZoom(next) {
   if (next === zoom) return
   const at = position()
-  // A heading that was jumped to is sent below the find bar again: zooming out would slide it underneath.
-  const held = at && at.preview !== Infinity && preview.shows(shownTab.chosen) ? shownTab.chosen : null
+  // A heading that was jumped to is sent below the open find bar again: zooming out would slide it underneath.
+  const held = at && coveredRoom() && at.preview !== Infinity && preview.shows(shownTab.chosen) ? shownTab.chosen : null
   showZoom(next)
   editor.textResized()
   restore(at)
@@ -240,6 +240,7 @@ function position() {
   if (!shownTab) return null
   return {
     preview: preview.isSentToEnd() && preview.isAtEnd() ? Infinity : preview.getTopLine(),
+    holdEnd: !shownTab.chosen && preview.isReaderAtEnd(),
     editor: shownTab.mode === 'edit' ? (editor.isScrolledToEnd() ? Infinity : editor.getTopLine()) : null,
   }
 }
@@ -247,7 +248,8 @@ function position() {
 function restore(at) {
   if (!at) return
   if (shownTab.mode === 'edit' && at.editor !== null) editor.scrollToLine(at.editor)
-  preview.scrollToLine(at.preview)
+  if (at.holdEnd) preview.holdEnd()
+  else preview.scrollToLine(at.preview)
   markHeading()
 }
 
