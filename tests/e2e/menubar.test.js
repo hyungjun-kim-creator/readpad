@@ -391,7 +391,7 @@ test('단축키 목록과 프로그램 정보', async () => {
   await answer({ ask: ['확인'] })
   await choose('도움말', '프로그램 정보')
   await expect.poll(async () => (await dialogCalls(app)).length).toBe(1)
-  expect((await dialogCalls(app))[0].options).toMatchObject({ message: 'Readpad 0.1.0', buttons: ['확인'], cancelId: 0 })
+  expect((await dialogCalls(app))[0].options).toMatchObject({ message: 'Readpad 0.2.0', buttons: ['확인'], cancelId: 0 })
 
   // in the smallest window the list scrolls inside the dialog, and the button that closes it stays in view
   await choose('도움말', '단축키 목록')

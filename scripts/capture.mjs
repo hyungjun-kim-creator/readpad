@@ -78,7 +78,7 @@ async function take(browser, shot, out, errors) {
     const fake = {
       onOpenDoc: (cb) => { window.openDoc = cb },
       getSettings: async () => settings,
-      appInfo: async () => ({ version: '0.1.0' }),
+      appInfo: async () => ({ version: '0.2.0' }),
       ask: async () => 1,
     }
     // whatever else the page calls does nothing
