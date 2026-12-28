@@ -47,6 +47,8 @@ Copyright © 2026 Hyungjun Kim
 
 Readpad는 [MIT 라이선스](LICENSE)로 배포됩니다.
 
+Readpad라는 이름과 로고·아이콘([`brand`](brand) 폴더)은 MIT 라이선스에 포함되지 않으며, 모든 권리는 저작권자에게 있습니다. Readpad를 고쳐서 따로 배포할 때는 다른 이름과 로고를 써 주세요.
+
 글꼴 Pretendard를 함께 넣었고 SIL Open Font License 1.1로 배포됩니다. 라이선스 글은 프로그램 안과 `src/renderer/fonts/` 에 있습니다.
 
 프로그램에 묶여 들어가는 라이브러리들의 라이선스 글은 빌드할 때 `dist/THIRD-PARTY-NOTICES.txt` 로 모여 프로그램 안에 함께 들어갑니다.
