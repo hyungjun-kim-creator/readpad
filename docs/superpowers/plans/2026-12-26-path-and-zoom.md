@@ -135,16 +135,16 @@ test('단계 사이의 값은 가까운 단계로 간다', () => {
 
 **Files:** Modify: `package.json`, `package-lock.json`(버전만), `scripts/capture.mjs`(가짜 버전), `tests/e2e/menubar.test.js`(`Readpad 0.2.0`), `docs/design-system.md`, `docs/decisions.md`, `docs/risk-check.md`, `README.md`
 
-- [ ] **Step 1:** 버전을 0.2.0으로 올리고 `menubar.test.js` '단축키 목록과 프로그램 정보' 가 통과하는지 본다.
-- [ ] **Step 2: 문서를 고친다.**
+- [x] **Step 1:** 버전을 0.2.0으로 올리고 `menubar.test.js` '단축키 목록과 프로그램 정보' 가 통과하는지 본다.
+- [x] **Step 2: 문서를 고친다.**
   - `design-system.md`: 요소 표에 맨 아래 줄, 간격에 30px 줄과 "문서 둘레의 여백은 확대해도 그대로", 글자 표에 "문서와 편집기의 크기는 100%일 때" , `--bar` 를 쓰는 곳에 맨 아래 줄, 상태 안내의 자리, 캡처 설명(150%는 글 확대, 50% 찾기).
   - `decisions.md`: 새 절 "경로와 확대를 더하면서 정한 것". 글만 커진다, 단계, 창 확대를 켤 때마다 지운다, 휠 30, 여백은 그대로, 지운 테스트 하나와 까닭. 한계: 큰 문서에서 한 단계에 걸리는 시간, 메뉴와 목차는 Windows 배율로만 커진다.
   - `risk-check.md`: 7절의 `Ctrl+=` 항목을 새 동작으로 바꾸고, 새 절 "경로와 확대"에 직접 확인할 것을 적는다: 휠 한 칸에 한 단계, 터치패드로 두 손가락 벌리기, 깊은 폴더의 파일, 0.1.0에서 확대해 둔 채 0.2.0을 설치했을 때 창이 커지지 않음.
   - `README.md` 사용: 맨 아래 줄의 경로와 확대 버튼, `Ctrl` + 휠 한 줄.
-- [ ] **Step 3:** `npm test` 와 창 테스트 전부. 결과를 `risk-check.md` 에 적는다.
-- [ ] **Step 4:** `npm run dist` → `release/Readpad Setup 0.2.0.exe`. 실행하지 않는다. 0.1.0 설치 파일은 남긴다. 크기를 `risk-check.md` 에 적는다.
-- [ ] **Step 5:** `scripts/measure-startup.mjs` 로 기동 시간을 잰다(방법은 `risk-check.md` 의 지난 기록과 같게). 중앙값이 2000ms를 넘으면 멈추고 보고한다.
-- [ ] **Step 6:** 커밋 `docs: path and zoom, version 0.2.0`
+- [x] **Step 3:** `npm test` 와 창 테스트 전부. 결과를 `risk-check.md` 에 적는다.
+- [x] **Step 4:** `npm run dist` → `release/Readpad Setup 0.2.0.exe`. 실행하지 않는다. 0.1.0 설치 파일은 남긴다. 크기를 `risk-check.md` 에 적는다.
+- [x] **Step 5:** `scripts/measure-startup.mjs` 로 기동 시간을 잰다(방법은 `risk-check.md` 의 지난 기록과 같게). 중앙값이 2000ms를 넘으면 멈추고 보고한다.
+- [x] **Step 6:** 커밋 `docs: path and zoom, version 0.2.0`
 
 ---
 
@@ -160,36 +160,11 @@ test('단계 사이의 값은 가까운 단계로 간다', () => {
 | 고친 부분 재검토 | | Sonnet 5.6, medium |
 | 최종 전체 검토 | | Opus 5.6, xhigh |
 
-## 이어서 할 때 (2026-12-26에 멈춘 자리)
+## 마친 뒤 (2026-12-28)
 
-브랜치 `path-and-zoom` (`main` bb71a8a에서 갈라짐). 자세한 기록은 `.superpowers/sdd/2026-12-26-path-and-zoom/progress.md` 에 있다. 그 폴더는 git에 들어가지 않으므로 `git clean -fdx` 로 지우지 않는다. 창 테스트를 보이지 않는 데스크톱에서 돌리는 `e2e.sh`, 기동 시간을 잴 때 여는 `measure-100-headings.md` 도 거기에 있다.
+작업 셋과 전체 검토를 마쳤다. 계획과 달라진 것:
 
-**된 것**
-
-- Task 1 (3f45afa): 글만 커지는 확대. 검토 통과.
-- Task 2 (f0f9d25): 맨 아래 줄. 검토 통과.
-- 두 검토에서 나온 작은 지적 다섯 가지를 고침 (b8b1bc3). **아직 재검토하지 않았다.** 이 커밋에서 단위 테스트 157개 모두, 창 테스트 256개 중 255개 통과 (나머지 하나는 아래 5번).
-
-**남은 것, 이 순서로**
-
-1. f0f9d25..b8b1bc3 재검토 (Sonnet, medium).
-2. Task 3의 1, 2, 3, 6단계: 0.2.0, 문서, 테스트 결과 기록.
-3. 브랜치 전체 검토 (Opus, xhigh). 나온 것은 한 번에 모아 고친다.
-4. Task 3의 4, 5단계: 설치 파일과 기동 시간. 검토에서 고칠 것이 나오면 설치 파일을 다시 만들어야 하므로 검토 뒤로 미뤘다.
-5. `save.test.js` 의 '창 닫기: 변경 탭마다 묻고 취소하면 닫지 않는다' 를 보통 데스크톱에서 한 번 돌린다. 보이지 않는 데스크톱에서는 늘 실패한다. 창이 뜨므로 사용자에게 먼저 알린다.
-6. 사용자에게 보고하고 `main` 에 합칠지 묻는다.
-
-**진행하며 정한 것** (마지막 보고에 모두 싣는다)
-
-1. `setZoom` 은 `menubar.refresh()` 를 부르지 않는다. 메뉴는 열 때 새로 그려진다.
-2. 위 5번 테스트는 마지막에 보통 데스크톱에서 돌린다.
-3. 계획에 없던 고침 둘을 받아들였다. 짧은 글을 확대한 뒤 누른 줄이 어긋나던 것 (`editor.textResized`), 확대한 채 가로로 긴 코드에서 찾은 곳이 화면 밖에 남던 것 (`preview.showRange`).
-4. 커밋의 공동 작성자는 실제로 쓴 모델로 적는다.
-5. 맨 아래 줄은 `index.html` 에서 찾기 창 뒤에 둔다. 앞에 두면 `Tab` 이 확대 버튼 셋을 먼저 지난다.
-6. 작은 지적은 마지막까지 미루지 않고 설치 파일을 만들기 전에 고친다.
-7. Task 3을 나누어 설치 파일을 전체 검토 뒤에 만든다.
-
-**알고 두는 것**
-
-- 확대할 때마다 편집기에 빈 테마가 하나씩 생긴다. 부담은 무시할 만하다.
-- 줄이 접히는 긴 문서를 축소하면 콘솔에 "Measure loop restarted more than 5 times" 가 가끔 찍힌다. 화면에는 문제가 없다. `decisions.md` 에 한계로 적는다.
+- 맨 아래 줄은 `index.html` 에서 `#workspace` 바로 뒤가 아니라 찾기 창 뒤에 있다. 앞에 두면 `Tab` 이 확대 버튼 셋을 먼저 지난다.
+- `setZoom` 은 `menubar.refresh()` 를 부르지 않는다. 메뉴는 열 때 새로 그려진다.
+- 계획에 없던 고침: 짧은 글을 확대한 뒤 누른 줄이 어긋나던 것(`editor.textResized`), 확대한 채 가로로 긴 코드에서 찾은 곳이 화면 밖에 남던 것(`preview.showRange`), 뷰어에서 문서 끝을 보다가 확대하면 끝이 밀려나던 것(`preview.holdEnd`).
+- 설치 파일과 기동 시간은 전체 검토 뒤로 미루었다. 결과는 `docs/risk-check.md` 에 있다.
