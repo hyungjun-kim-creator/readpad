@@ -7,11 +7,15 @@
 
 Windows 11용 Markdown 뷰어 겸 에디터입니다.
 
-![Readpad로 문서를 연 화면](docs/screenshot.png)
+![Readpad를 처음 열었을 때의 화면](docs/screenshot-start.png)
 
-| 편집 | 찾기 | 어두운 화면 |
-|---|---|---|
-| ![편집 모드](docs/screenshot-edit.png) | ![찾기](docs/screenshot-find.png) | ![어두운 화면](docs/screenshot-dark.png) |
+| 뷰어 | 편집 |
+|---|---|
+| ![뷰어로 문서를 연 화면](docs/screenshot.png) | ![편집 모드](docs/screenshot-edit.png) |
+
+| 찾기 | 어두운 화면 |
+|---|---|
+| ![찾기](docs/screenshot-find.png) | ![어두운 화면](docs/screenshot-dark.png) |
 
 ## 기능
 
