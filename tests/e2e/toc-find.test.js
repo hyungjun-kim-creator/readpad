@@ -874,6 +874,35 @@ test('끝을 보다가 다 보일 때까지 축소하고 다시 확대하면 끝
   await close()
 })
 
+test('끝에서 확대하거나 목차를 끈 뒤 접힌 곳에서 찾은 말이 화면에 남는다', async () => {
+  // the match in the folded part comes out in view, with several screens below it
+  const doc = `${short}\n바늘\n\n<details><summary>접음</summary>\n\n바늘 속말\n\n${short.slice(0, short.indexOf('## 제목 20'))}\n</details>\n\n끝\n`
+  for (const key of ['Control+=', 'Control+Shift+O']) {
+    for (const [word, found] of [['속말', '1/1'], ['바늘', '2/2']]) {
+      const s = await start({ 'a.md': doc })
+      const { page, input, count, close } = s
+      await toEnd(page)
+      await settle(page)
+      await page.keyboard.press(key)
+      await settle(page)
+      await page.keyboard.press('Control+f')
+      await input.fill(word)   // at once, as when it is pasted
+      if (found === '2/2') await page.keyboard.press('Enter')
+      await settle(page)
+      expect(await count()).toBe(found)
+      const [top, bottom, height] = await page.evaluate(() => {
+        const pane = document.getElementById('preview-pane').getBoundingClientRect()
+        const [range] = CSS.highlights.get('find-current')
+        const r = range.getBoundingClientRect()
+        return [r.top - pane.top, r.bottom - pane.top, pane.height]
+      })
+      expect.soft(top, `${key} ${word}`).toBeGreaterThanOrEqual(0)
+      expect.soft(bottom, `${key} ${word}`).toBeLessThanOrEqual(height)
+      await close()
+    }
+  }
+})
+
 test('끝 가까이에서 축소했다가 되돌리면 보던 제목이 맨 위로 돌아온다', async () => {
   const s = await start({ 'a.md': short })
   const { page, scrollPreviewTo, close } = s

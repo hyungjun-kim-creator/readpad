@@ -165,7 +165,10 @@ export function createPreview(paneEl, articleEl, { onLink, onScroll }) {
     // Scrolls only if the range, a match of the search, is out of view or under cover.
     showRange(range, cover) {
       const start = range.startContainer.parentElement
-      if (!start.checkVisibility()) unfold(start)
+      if (!start.checkVisibility()) {
+        setTarget(null)   // the text that comes out must not move the view
+        unfold(start)
+      }
       // wide code and tables scroll sideways by themselves; first, as that can bring the range under cover
       for (let el = start; el !== paneEl; el = el.parentElement) {
         if (el.scrollWidth <= el.clientWidth) continue
