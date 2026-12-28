@@ -2,19 +2,11 @@
 
 Windows 11용 Markdown(`.md`, `.markdown`) 뷰어·에디터입니다.
 
-## 개발
-
-처음 한 번 `npm install` 을 실행합니다.
-
-| 하는 일 | 명령 |
-|---|---|
-| 실행 | `npm start` |
-| 테스트 | `npm test`, `npm run test:e2e` |
-| 설치 파일 만들기 (`release` 폴더에 생김) | `npm run dist` |
-
-화면을 고칠 때는 [디자인 시스템](docs/design-system.md)을 먼저 봅니다.
+![Readpad로 문서를 연 화면](docs/screenshot.png)
 
 ## 설치
+
+[Releases](../../releases/latest)에서 `Readpad Setup` 으로 시작하는 `.exe` 파일을 내려받아 실행합니다.
 
 설치 파일은 서명되어 있지 않아 처음 실행할 때 Windows가 경고를 띄웁니다. "추가 정보 → 실행"을 누르면 됩니다.
 
@@ -33,6 +25,22 @@ Windows 11용 Markdown(`.md`, `.markdown`) 뷰어·에디터입니다.
 - `Ctrl` + 마우스 휠로도 글 크기를 바꿉니다. 메뉴, 탭, 목차의 크기는 그대로입니다.
 - 설정(최근 파일, 목차 표시, 창 크기, 확대 비율)은 사용자 데이터 폴더 `%APPDATA%\Readpad` 의 `settings.json` 에 저장됩니다.
 
-## 글꼴
+## 개발
 
-Pretendard를 함께 넣었고 SIL Open Font License 1.1로 배포됩니다. 라이선스 글은 프로그램 안과 `src/renderer/fonts/` 에 있습니다.
+처음 한 번 `npm install` 을 실행합니다.
+
+| 하는 일 | 명령 |
+|---|---|
+| 실행 | `npm start` |
+| 테스트 | `npm test`, `npm run test:e2e` |
+| 설치 파일 만들기 (`release` 폴더에 생김) | `npm run dist` |
+
+화면을 고칠 때는 [디자인 시스템](docs/design-system.md)을 먼저 봅니다.
+
+## 라이선스
+
+Readpad는 [MIT 라이선스](LICENSE)로 배포됩니다.
+
+글꼴 Pretendard를 함께 넣었고 SIL Open Font License 1.1로 배포됩니다. 라이선스 글은 프로그램 안과 `src/renderer/fonts/` 에 있습니다.
+
+프로그램에 묶여 들어가는 라이브러리들의 라이선스 글은 빌드할 때 `dist/THIRD-PARTY-NOTICES.txt` 로 모여 프로그램 안에 함께 들어갑니다.
