@@ -37,7 +37,13 @@ Windows 11용 Markdown(`.md`, `.markdown`) 뷰어·에디터입니다.
 
 화면을 고칠 때는 [디자인 시스템](docs/design-system.md)을 먼저 봅니다.
 
+## 제작자
+
+Hyungjun ([@hyungjun-kim-creator](https://github.com/hyungjun-kim-creator))
+
 ## 라이선스
+
+Copyright © 2026 Hyungjun
 
 Readpad는 [MIT 라이선스](LICENSE)로 배포됩니다.
 
