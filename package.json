@@ -4,6 +4,7 @@
   "version": "0.2.0",
   "private": true,
   "author": "Readpad",
+  "license": "MIT",
   "type": "module",
   "main": "src/main/main.js",
   "scripts": {
